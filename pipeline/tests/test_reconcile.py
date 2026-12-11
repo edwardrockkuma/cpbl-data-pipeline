@@ -73,3 +73,17 @@ def test_box_row_with_no_pas_is_compared():
     issues = _run(mutate)
     fields = {i.detail["field"] for i in issues if i.detail["player_id"] == "B_A9"}
     assert fields == {"PA", "AB"}
+
+
+def test_result_codes_that_end_no_pa_count_nowhere():
+    # Real data: '' marks a PA record that never finished (e.g. a runner made the
+    # 3rd out), and IGNORE is likewise not a plate appearance. Neither adds to the
+    # batter's PA/AB nor the pitcher's BF.
+    for code in ("", "IGNORE"):
+        def mutate(raw, code=code):
+            extra = json.loads(json.dumps(raw["awayPAList"][0]))
+            extra["result"] = code
+            extra["events"] = []
+            raw["awayPAList"].append(extra)
+
+        assert _run(mutate) == [], code

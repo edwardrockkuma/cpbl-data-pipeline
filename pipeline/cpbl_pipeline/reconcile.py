@@ -56,7 +56,8 @@ def _pitcher_issues(game: Game, ids: ResolvedIds) -> list[Issue]:
             if pid is not None:
                 fields = counting_fields(pa.result)
                 c = counts.setdefault(pid, Counter())
-                c["BF"] += 1
+                if "PA" in fields:
+                    c["BF"] += 1
                 for f in ("SO", "BB", "HR"):
                     if f in fields:
                         c[f] += 1

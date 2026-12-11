@@ -63,7 +63,7 @@ EVENT_TYPES = frozenset({
 })
 
 # Result code -> counting fields a plate appearance with that result adds to.
-# PA is included for every code except IGNORE. Codes absent from this table
+# PA is included for every code except IGNORE and the empty string. Codes absent from this table
 # (unknown codes) count toward PA only; see `counting_fields`.
 # 2B / 3B are counted from the codes `2B` / `3B` only (they also add to H).
 # Box-score BB includes IBB; HBP is separate.
@@ -86,7 +86,7 @@ _EXTRA_FIELDS: dict[str, tuple[str, ...]] = {
     "SF": ("SF",),
     "SF_E": ("SF",),
 }
-_NO_STAT_CODES = ("IH", "IR", "ID", "")  # PA only (no AB, no other field)
+_NO_STAT_CODES = ("IH", "IR", "ID")  # PA only (no AB, no other field)
 
 RESULT_COUNTING: dict[str, frozenset[str]] = {}
 for _code in (
@@ -97,7 +97,10 @@ for _code in (
         _fields.add("AB")
     _fields.update(_EXTRA_FIELDS.get(_code, ()))
     RESULT_COUNTING[_code] = frozenset(_fields)
+# '' is an unfinished PA record (real data: a runner made the 3rd out, so the
+# batter never completed a PA), so like IGNORE it counts nowhere.
 RESULT_COUNTING["IGNORE"] = frozenset()
+RESULT_COUNTING[""] = frozenset()
 del _code, _fields
 
 
