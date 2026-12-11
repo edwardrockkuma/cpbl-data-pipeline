@@ -68,7 +68,7 @@ EVENT_TYPES = frozenset({
 # 2B / 3B are counted from the codes `2B` / `3B` only (they also add to H).
 # Box-score BB includes IBB; HBP is separate.
 _AB_CODES = (
-    "1B 2B 3B HR IHR SO GO FO FC E GIDP DP TP SH_FC GIDP_E".split()
+    "1B 2B 3B HR IHR SO GO FO FC E GIDP DP TP GIDP_E".split()
 )
 _EXTRA_FIELDS: dict[str, tuple[str, ...]] = {
     "1B": ("H",),

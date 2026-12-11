@@ -87,3 +87,9 @@ def test_result_codes_that_end_no_pa_count_nowhere():
             raw["awayPAList"].append(extra)
 
         assert _run(mutate) == [], code
+
+
+def test_sacrifice_bunt_with_fielders_choice_is_not_an_at_bat():
+    from cpbl_pipeline.constants import counting_fields
+
+    assert counting_fields("SH_FC") == frozenset({"PA", "SH"})
