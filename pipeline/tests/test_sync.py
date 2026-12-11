@@ -269,3 +269,29 @@ def test_unknown_result_code_is_recorded_not_fatal(db, tmp_path: Path) -> None:
             " WHERE detail::text LIKE '%ZZ_NEW%' AND seq = 1"
         )
         assert cur.fetchone()[0] >= 1
+
+
+def _count_issues(conn, where: str) -> int:
+    with conn.cursor() as cur:
+        cur.execute(f"SELECT count(*) FROM raw.data_quality_issue WHERE {where}")
+        n = cur.fetchone()[0]
+    conn.commit()
+    return n
+
+
+def test_retried_asset_keeps_one_structural_error(db, tmp_path: Path) -> None:
+    gh = FakeGithub()
+    name = "CPBL-2026-G1-G2-OpenData.zip"
+    gh.releases = [(
+        "v1", "2026-10-01T00:00:00Z",
+        [(name, _zip([_game(2026, 1), ("CPBL-2026-G2.json", b"{not json")]))],
+    )]
+    sync(db, gh.client(), tmp_path)
+    with db.cursor() as cur:  # crash before the final stamp
+        cur.execute("UPDATE raw.ingested_asset SET completed_at = NULL")
+    db.commit()
+
+    (report,) = sync(db, gh.client(), tmp_path)
+
+    assert _count_issues(db, "issue_type = 'structural_error'") == 1
+    assert report.rejected == 1

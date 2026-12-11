@@ -115,6 +115,11 @@ def ingest_asset(
         return AssetReport(
             asset.release_tag, asset.asset_name, sha256, 0, 0, 0, 0, 0, True
         )
+    # Reprocessing starts from a clean slate, otherwise a retry would add every
+    # asset-level issue (e.g. structural_error, which has no game key) again.
+    with conn.cursor() as cur:
+        cur.execute("DELETE FROM raw.data_quality_issue WHERE asset_id = %s", (asset_id,))
+    conn.commit()
     inserted = replaced = skipped = rejected = issue_count = 0
     try:
         for name, raw_bytes in iter_game_files(zip_path):
