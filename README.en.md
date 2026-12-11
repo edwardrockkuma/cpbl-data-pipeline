@@ -78,7 +78,6 @@ Data: Rebas Open Data (https://github.com/rebas-tw/rebas.tw-open-data), ODC-By 1
 ```
 
 - **The repo contains no raw data files.** The pipeline downloads them from GitHub Releases at run time; tests use small hand-written fixtures only
-- **This is the only source; the official CPBL site is not scraped.** It has no public API and sits behind a CDN that blocks automated clients. Rebas Open Data has a clear licence and includes pitch type, velocity (about 97%) and pitch location
 - **Limits of the data**: the upstream data is recorded by hand, and pitch location relies on reading the broadcast feed, so a small number of discrepancies and typos is expected. The rule here is "record and continue": when numbers disagree, an undocumented code appears or a velocity is garbled, the game is still loaded and the issue is written to `raw.data_quality_issue`, queryable through `GET /data-quality`. Only structural errors, such as a missing primary key or a wrong type, reject a game
 - This project has no affiliation with Rebas and does not represent it
 

@@ -78,7 +78,6 @@ Data: Rebas Open Data (https://github.com/rebas-tw/rebas.tw-open-data), ODC-By 1
 ```
 
 - **repo 不收錄任何原始資料檔**。管線執行時才從 GitHub Releases 下載；測試只用手寫的小 fixture
-- **只用這一個來源，不爬中職官網**。官網沒有公開 API，前面還有 CDN 擋自動化程式；Rebas Open Data 授權清楚，而且有球種、球速（約 97%）、進壘座標
 - **資料的限制**：上游資料是人工記錄的，進壘位置靠判讀轉播畫面，難免有少量偏差或打錯的值。本專案的原則是「記錄並繼續」：數字對不上、出現文件外的代碼、球速亂碼時，比賽照常載入，問題寫進 `raw.data_quality_issue`，可以用 `GET /data-quality` 查；只有缺主鍵、型別錯這類結構錯誤才拒收該場
 - 本專案與野球革命沒有任何關係，也不代表其立場
 
