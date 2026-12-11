@@ -10,6 +10,9 @@ type ReadOnly<T> = ColumnType<T, never, never>;
 // - bigint / bigserial / count(*) come back as strings (they can exceed 2^53);
 //   cast to int in SQL when a JS number is wanted.
 // - timestamptz comes back as a Date.
+// - timestamp (without time zone) comes back as the raw string, e.g.
+//   "2026-03-28 18:35:00": see the type parser in createDb.
+// - numeric comes back as a string; cast to float8 in SQL for a JS number.
 // - double precision comes back as a number.
 
 export interface IngestedAssetTable {
@@ -24,7 +27,9 @@ export interface GameTable {
   season: ReadOnly<number>;
   kind: ReadOnly<string>;
   seq: ReadOnly<number>;
-  date: ReadOnly<Date | null>;
+  // timestamp without time zone, CPBL local time (Asia/Taipei); a raw
+  // string because of the type parser registered in createDb.
+  date: ReadOnly<string | null>;
   stadium: ReadOnly<string | null>;
   away_team_id: ReadOnly<string | null>;
   away_team: ReadOnly<string | null>;
@@ -139,10 +144,113 @@ export interface QualifiedTable {
   min_ip: ReadOnly<number>;
 }
 
-// Only the tables a route reads are declared; core.plate_appearance,
-// core.pitch and friends are added when a route needs them.
+export interface DataQualityIssueTable {
+  id: ReadOnly<string>;
+  asset_id: ReadOnly<string | null>;
+  // NULL season / kind / seq: an asset-level (structural) issue.
+  season: ReadOnly<number | null>;
+  kind: ReadOnly<string | null>;
+  seq: ReadOnly<number | null>;
+  severity: ReadOnly<"error" | "warning">;
+  issue_type: ReadOnly<string>;
+  detail: ReadOnly<Record<string, unknown>>;
+  created_at: ReadOnly<Date>;
+}
+
+type BoxKey = {
+  game_id: ReadOnly<string>;
+  side: ReadOnly<"away" | "home">;
+  player_id: ReadOnly<string>;
+  order_no: ReadOnly<number | null>;
+};
+
+export interface BattingBoxTable extends BoxKey {
+  pa: ReadOnly<number>;
+  ab: ReadOnly<number>;
+  r: ReadOnly<number>;
+  h: ReadOnly<number>;
+  doubles: ReadOnly<number>;
+  triples: ReadOnly<number>;
+  hr: ReadOnly<number>;
+  rbi: ReadOnly<number>;
+  bb: ReadOnly<number>;
+  ibb: ReadOnly<number>;
+  hbp: ReadOnly<number>;
+  so: ReadOnly<number>;
+  sh: ReadOnly<number>;
+  sf: ReadOnly<number>;
+  gidp: ReadOnly<number>;
+  sb: ReadOnly<number>;
+  cs: ReadOnly<number>;
+  e: ReadOnly<number>;
+}
+
+export interface PitchingBoxTable extends BoxKey {
+  ip_outs: ReadOnly<number>;
+  np: ReadOnly<number>;
+  bf: ReadOnly<number>;
+  h: ReadOnly<number>;
+  hr: ReadOnly<number>;
+  bb: ReadOnly<number>;
+  ibb: ReadOnly<number>;
+  hb: ReadOnly<number>;
+  so: ReadOnly<number>;
+  r: ReadOnly<number>;
+  er: ReadOnly<number>;
+}
+
+// Only the columns the API reads are declared.
+export interface PlateAppearanceTable {
+  id: ReadOnly<string>;
+  game_id: ReadOnly<string>;
+  // The batting side: away bats in the top half, home in the bottom.
+  side: ReadOnly<"away" | "home">;
+  // Order within the side's list of PAs, not across the whole game.
+  seq_in_game: ReadOnly<number>;
+  inning: ReadOnly<number | null>;
+  batter_name: ReadOnly<string | null>;
+  batter_id: ReadOnly<string | null>;
+  pitcher_name: ReadOnly<string | null>;
+  pitcher_id: ReadOnly<string | null>;
+  outs: ReadOnly<number | null>;
+  bases: ReadOnly<number | null>;
+  balls: ReadOnly<number | null>;
+  strikes: ReadOnly<number | null>;
+  away_score: ReadOnly<number | null>;
+  home_score: ReadOnly<number | null>;
+  end_outs: ReadOnly<number | null>;
+  end_bases: ReadOnly<number | null>;
+  end_away_score: ReadOnly<number | null>;
+  end_home_score: ReadOnly<number | null>;
+  result: ReadOnly<string | null>;
+  rbi: ReadOnly<number | null>;
+  // numeric: strings from node-postgres.
+  re24: ReadOnly<string | null>;
+  wpa: ReadOnly<string | null>;
+}
+
+export interface PitchTable {
+  id: ReadOnly<string>;
+  pa_id: ReadOnly<string>;
+  // Index among the PA's events (pitches, substitutions, base events), so
+  // pitch numbers within a PA can have gaps.
+  seq_in_pa: ReadOnly<number>;
+  pitch_code: ReadOnly<string | null>;
+  pitch_type: ReadOnly<string | null>;
+  // numeric: strings from node-postgres.
+  velocity: ReadOnly<string | null>;
+  coord_x: ReadOnly<string | null>;
+  coord_y: ReadOnly<string | null>;
+}
+
+// Only the tables a route reads are declared.
 export interface Database {
   "raw.ingested_asset": IngestedAssetTable;
+  "raw.data_quality_issue": DataQualityIssueTable;
+  "core.batting_box": BattingBoxTable;
+  "core.pitching_box": PitchingBoxTable;
+  "core.plate_appearance": PlateAppearanceTable;
+  "core.pitch": PitchTable;
   "core.game": GameTable;
   "core.player": PlayerTable;
   "core.player_name": PlayerNameTable;
@@ -153,7 +261,16 @@ export interface Database {
   "stats.qualified": QualifiedTable;
 }
 
+// OID 1114 is timestamp without time zone. By default node-postgres parses it
+// into a JS Date in the process's local time zone, and the JSON then shows
+// it as UTC: on a machine set to Asia/Taipei a 18:35 start would come out as
+// 10:35Z, eight hours off. Keeping the raw string makes the value independent of the
+// machine's TZ. The parser is global to the pg module, so it applies to
+// every pool in the process.
+const TIMESTAMP_OID = 1114;
+
 export function createDb(databaseUrl: string): Kysely<Database> {
+  pg.types.setTypeParser(TIMESTAMP_OID, (value) => value);
   return new Kysely<Database>({
     dialect: new PostgresDialect({
       // The pool connects lazily, on the first query.

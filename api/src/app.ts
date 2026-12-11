@@ -4,6 +4,8 @@ import Fastify, { type FastifyError, type FastifyInstance } from "fastify";
 import type { Kysely } from "kysely";
 import type { Database } from "./db.js";
 import { errorBody, errorCodeForStatus, errorResponseSchema, HttpError, httpError } from "./responses.js";
+import { dataQualityRoutes } from "./routes/dataQuality.js";
+import { gamesRoutes } from "./routes/games.js";
 import { leaderboardsRoutes } from "./routes/leaderboards.js";
 import { playersRoutes } from "./routes/players.js";
 import { seasonsRoutes } from "./routes/seasons.js";
@@ -96,6 +98,8 @@ export function buildApp(deps: AppDeps, opts: AppOptions = {}): FastifyInstance 
   app.register(seasonsRoutes, { db: deps.db });
   app.register(leaderboardsRoutes, { db: deps.db });
   app.register(playersRoutes, { db: deps.db });
+  app.register(gamesRoutes, { db: deps.db });
+  app.register(dataQualityRoutes, { db: deps.db });
 
   return app;
 }

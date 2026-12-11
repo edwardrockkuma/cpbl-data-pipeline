@@ -6,70 +6,46 @@ numbered 1-9 row by row from the upper left; a point on an internal cut
 line belongs to the middle column / row. Outside points fall in quadrants
 split at x = 0 and y = 0 (x >= 0 is right, y >= 0 is upper):
 11 upper-left, 12 upper-right, 13 lower-left, 14 lower-right.
+
+The cases live in testdata/zone_cases.json at the repo root, shared with the
+API's zoneOf test (api/test/zones.test.ts), so the two implementations are
+held to the same vectors and cannot drift apart.
 """
 
-from decimal import Decimal as D
+import json
+from decimal import Decimal
 from fractions import Fraction
+from pathlib import Path
 
 import pytest
 
 from cpbl_pipeline.stats.zones import zone_of
 
+CASES_FILE = Path(__file__).resolve().parents[2] / "testdata" / "zone_cases.json"
+CASES = json.loads(CASES_FILE.read_text(encoding="utf-8"))["cases"]
 
-def test_zone_of_center_is_5():
-    assert zone_of(D("0"), D("0")) == 5
+
+def _coord(value: str | None) -> Decimal | Fraction | None:
+    # "a/b" is a fraction (50/3 has no exact decimal); anything else a decimal.
+    if value is None:
+        return None
+    return Fraction(value) if "/" in value else Decimal(value)
 
 
-def test_zone_of_edges_inside():
-    # The zone's outer edges belong to the zone.
-    assert zone_of(D("50"), D("60")) == 3
-    assert zone_of(D("-50"), D("60")) == 1
-    assert zone_of(D("-50"), D("-60")) == 7
-    assert zone_of(D("50"), D("-60")) == 9
+def test_shared_cases_cover_every_group():
+    groups = {c["group"] for c in CASES}
+    assert groups == {
+        "center",
+        "outer edges inside",
+        "internal boundaries",
+        "outside quadrants",
+        "outside ties at axes",
+        "null",
+    }
 
 
 @pytest.mark.parametrize(
-    ("x", "y", "zone"),
-    [
-        # Exactly on the column cuts x = +-50/3: middle column.
-        (Fraction(50, 3), D("0"), 5),
-        (Fraction(-50, 3), D("0"), 5),
-        # Just past them: outer columns.
-        (D("16.67"), D("0"), 6),
-        (D("-16.67"), D("0"), 4),
-        (D("16.66"), D("0"), 5),
-        # Exactly on the row cuts y = +-20: middle row.
-        (D("0"), D("20"), 5),
-        (D("0"), D("-20"), 5),
-        (D("0"), D("20.01"), 2),
-        (D("0"), D("-20.01"), 8),
-        (D("-30"), D("40"), 1),
-        (D("30"), D("-40"), 9),
-    ],
+    "case", CASES, ids=[f"{c['group']}: ({c['x']}, {c['y']})" for c in CASES]
 )
-def test_zone_of_internal_boundaries(x, y, zone):
-    assert zone_of(x, y) == zone
-
-
-def test_zone_of_outside_quadrants():
-    assert zone_of(D("-60"), D("10")) == 11
-    assert zone_of(D("60"), D("10")) == 12
-    assert zone_of(D("-60"), D("-10")) == 13
-    assert zone_of(D("60"), D("-10")) == 14
-    assert zone_of(D("10"), D("70")) == 12  # above the zone, right of center
-    assert zone_of(D("-10"), D("-70")) == 13
-    assert zone_of(D("50.01"), D("0")) == 12  # just off the edge
-
-
-def test_zone_of_outside_ties_at_axes():
-    # x = 0 counts as right, y = 0 as upper.
-    assert zone_of(D("0"), D("61")) == 12
-    assert zone_of(D("0"), D("-61")) == 14
-    assert zone_of(D("-51"), D("0")) == 11
-    assert zone_of(D("51"), D("0")) == 12
-
-
-def test_zone_of_null():
-    assert zone_of(None, D("0")) is None
-    assert zone_of(D("0"), None) is None
-    assert zone_of(None, None) is None
+def test_zone_of_shared_cases(case):
+    assert zone_of(_coord(case["x"]), _coord(case["y"])) == case["zone"]
