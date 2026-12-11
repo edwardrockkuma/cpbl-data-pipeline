@@ -30,7 +30,7 @@ services:
       dockerfile: pipeline/Dockerfile
     command: standalone
     ports:
-      # Host 8080 is reserved for the API. Override with AIRFLOW_UI_PORT if 8091 is taken.
+      # Container port 8080 is Airflow's default. Override with AIRFLOW_UI_PORT if 8091 is taken.
       - "127.0.0.1:${AIRFLOW_UI_PORT:-8091}:8080"
     environment:
       AIRFLOW__CORE__EXECUTOR: LocalExecutor
@@ -39,6 +39,20 @@ services:
       AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_USERS: admin:admin  # username:role, not a password
       AIRFLOW_CONN_CPBL_DB: postgresql://cpbl:cpbl@postgres:5432/cpbl
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}  # optional; raises the GitHub API rate limit
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Read-only Fastify API (api/). Inside the container it listens on 8080
+  # (PORT, the Cloud Run convention); on the host it is published on 8090
+  # because 8080-8082 are often taken. Docs: http://localhost:8090/docs
+  api:
+    build:
+      context: api
+    ports:
+      - "127.0.0.1:${API_PORT:-8090}:8080"
+    environment:
+      DATABASE_URL: postgresql://cpbl:cpbl@postgres:5432/cpbl
     depends_on:
       postgres:
         condition: service_healthy

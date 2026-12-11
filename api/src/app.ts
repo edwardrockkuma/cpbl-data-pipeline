@@ -1,0 +1,74 @@
+import swagger from "@fastify/swagger";
+import swaggerUi from "@fastify/swagger-ui";
+import Fastify, { type FastifyError, type FastifyInstance } from "fastify";
+import type { Kysely } from "kysely";
+import type { Database } from "./db.js";
+import { errorBody, errorResponseSchema } from "./responses.js";
+import { seasonsRoutes } from "./routes/seasons.js";
+import { ATTRIBUTION } from "./attribution.js";
+
+export type AppDeps = { db: Kysely<Database> };
+export type AppOptions = { logger?: boolean };
+
+// Builds the app without listening, so tests drive it with app.inject().
+export function buildApp(deps: AppDeps, opts: AppOptions = {}): FastifyInstance {
+  const app = Fastify({
+    logger: opts.logger ?? false,
+    ajv: {
+      // Fastify's default (removeAdditional: true) silently drops unknown
+      // query parameters, so a typo like ?minPa=50 for ?minPA=50 would be
+      // ignored and return unfiltered data. With additionalProperties: false
+      // in every querystring schema, unknown parameters are a 400 instead.
+      customOptions: { removeAdditional: false },
+    },
+  });
+
+  app.addSchema(errorResponseSchema);
+
+  // One handler shapes every error. Schema validation failures become 400;
+  // other client errors Fastify raises (bad JSON, unsupported media type)
+  // keep their status; anything else is a 500 whose details stay in the log,
+  // so SQL errors never reach the client.
+  app.setErrorHandler((err: FastifyError, request, reply) => {
+    if (err.validation) {
+      return reply.code(400).send(errorBody("BAD_REQUEST", err.message));
+    }
+    const status = err.statusCode ?? 500;
+    if (status >= 400 && status < 500) {
+      return reply.code(status).send(errorBody(err.code ?? "BAD_REQUEST", err.message));
+    }
+    request.log.error({ err }, "unhandled error");
+    return reply.code(500).send(errorBody("INTERNAL_ERROR", "Internal server error"));
+  });
+
+  app.setNotFoundHandler((request, reply) => {
+    reply
+      .code(404)
+      .send(errorBody("NOT_FOUND", `Route ${request.method} ${request.url} not found`));
+  });
+
+  // Swagger must be registered before the routes: it collects their schemas
+  // through an onRoute hook.
+  app.register(swagger, {
+    openapi: {
+      openapi: "3.1.0",
+      info: {
+        title: "CPBL stats API",
+        version: "0.1.0",
+        description: `Read-only CPBL game data and advanced stats. ${ATTRIBUTION}`,
+      },
+    },
+    // Publish shared schemas under their $id (components.schemas.ErrorResponse)
+    // instead of the default def-0, def-1 names.
+    refResolver: {
+      buildLocalReference: (json, _baseUri, _fragment, i) =>
+        typeof json.$id === "string" ? json.$id : `def-${i}`,
+    },
+  });
+  // Serves the interactive page at /docs and the document at /docs/json.
+  app.register(swaggerUi, { routePrefix: "/docs" });
+
+  app.register(seasonsRoutes, { db: deps.db });
+
+  return app;
+}
