@@ -49,3 +49,30 @@ def test_migrate_creates_schemas(db):
 def test_migrate_is_idempotent(db):
     applied = migrate(db)
     assert applied == []
+
+
+def test_foreign_key_columns_used_by_cascade_deletes_are_indexed(db):
+    # Replacing a game deletes core.game and cascades; without an index on the
+    # child FK column every delete scans the whole child table (3.5 s per game).
+    wanted = {
+        ("plate_appearance", "game_id"),
+        ("pa_event", "pa_id"),
+        ("pitch", "pa_id"),
+        ("runner", "pa_id"),
+        ("player_name", "first_seen_game_id"),
+        ("game", "source_asset_id"),
+        ("data_quality_issue", "asset_id"),
+    }
+    with db.cursor() as cur:
+        cur.execute(
+            """
+            SELECT c.relname, a.attname
+            FROM pg_index i
+            JOIN pg_class c ON c.oid = i.indrelid
+            JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = i.indkey[0]
+            JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname IN ('core', 'raw')
+            """
+        )
+        leading = {(r[0], r[1]) for r in cur.fetchall()}
+    assert wanted <= leading
