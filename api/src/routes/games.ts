@@ -194,7 +194,11 @@ export const gamesRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db }) =
             date: {
               type: "string",
               format: "date",
-              description: "Local date (Asia/Taipei), YYYY-MM-DD",
+              // format: date alone accepts year 0000, which PostgreSQL
+              // rejects as out of range when bound (a 500). The year is held
+              // to the same 1990-2100 range as seasonParam.
+              pattern: "^(199\\d|20\\d\\d|2100)-",
+              description: "Local date (Asia/Taipei), YYYY-MM-DD, year 1990-2100",
               examples: ["2026-03-28"],
             },
             season: seasonParam,

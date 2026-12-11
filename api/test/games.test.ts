@@ -191,6 +191,12 @@ describe("games list", () => {
       // Not a calendar date: rejected before it reaches PostgreSQL.
       "/games?date=2026-02-30",
       "/games?date=20260328",
+      // Valid calendar dates outside the season range: year 0000 is one
+      // PostgreSQL cannot bind as a date (would be a 500).
+      "/games?date=0000-01-01",
+      "/games?date=9999-12-31",
+      "/games?date=1989-12-31",
+      "/games?date=2101-01-01",
       "/games?season=2026&kind=spring",
     ]) {
       const res = await app.inject({ method: "GET", url });
