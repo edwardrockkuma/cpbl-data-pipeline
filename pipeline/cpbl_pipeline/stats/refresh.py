@@ -64,7 +64,9 @@ WITH box AS (
            c.tb::float8 / nullif(c.ab, 0) AS slg,
            (c.h - c.hr)::float8 / nullif(c.ab - c.so - c.hr + c.sf, 0) AS babip,
            c.so::float8 / nullif(c.pa, 0) AS k_pct,
-           c.bb::float8 / nullif(c.pa, 0) AS bb_pct,
+           -- The official CPBL walk rate leaves intentional walks out (bb includes
+           -- ibb), checked against the official 2026 table (Task 12).
+           (c.bb - c.ibb)::float8 / nullif(c.pa, 0) AS bb_pct,
            -- league_constants shares column names (hbp, hr, ...) with the
            -- counts, so every reference here is qualified.
            (lc.ubb * (c.bb - c.ibb) + lc.hbp * c.hbp + lc.single * c.singles

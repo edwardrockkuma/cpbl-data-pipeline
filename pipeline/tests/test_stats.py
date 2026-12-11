@@ -83,7 +83,8 @@ def test_batting_season_formulas(db):
     assert b["iso"] == pytest.approx(0.28, abs=TIGHT)            # 0.600 - 0.320
     assert b["babip"] == pytest.approx(7 / 19, abs=TIGHT)        # (8-1)/(25-6-1+1)
     assert b["k_pct"] == pytest.approx(6 / 30, abs=TIGHT)
-    assert b["bb_pct"] == pytest.approx(3 / 30, abs=TIGHT)
+    # Official CPBL definition: intentional walks are left out of BB%.
+    assert b["bb_pct"] == pytest.approx((3 - 1) / 30, abs=TIGHT)
     # wOBA = (wBB*(3-1) + wHBP*1 + w1B*4 + w2B*2 + w3B*1 + wHR*1)
     #        / (25 + 3 - 1 + 1 + 1 = 29)
     # Over the common denominator 83565: wBB 11544, w1B 69784, w2B 81432,
