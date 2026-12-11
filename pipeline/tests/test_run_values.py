@@ -451,3 +451,26 @@ def test_compute_league_constants_upserts_one_row(db):
         "0,0": 1.0, "0,1": 0.8, "0,2": 1.0, "0,4": 2.0,
         "1,0": 0.25, "2,0": 0.0, "2,1": 0.0,
     }, abs=TIGHT)
+
+
+def test_home_run_leaves_bases_empty_despite_upstream_end_bases(db):
+    # Upstream records end_bases = 1 after every HR (real data: all HRs; the
+    # next PA always starts with bases = 0). The fixture copies that defect.
+    #   RE(0,0): H1 2, H1 2-2 = 0, H2 0 -> 2/3     RE(0,1): H1 2, H2 0 -> 1
+    #   HR from (0,1) with 2 runs: RE(0,0) - RE(0,1) + 2 = 2/3 - 1 + 2 = 5/3
+    #   (reading end_bases = 1 as given would yield 1 - 1 + 2 = 2)
+    g = _game(db, 1)
+    h1 = _half(db, g, "away", 1, [
+        (0, 0, "1B", 0, 1, 0),
+        (0, 1, "HR", 0, 1, 2),
+        (0, 0, "SO", 1, 0, 0),
+        (1, 0, "GO", 2, 0, 0),
+        (2, 0, "FO", 3, 0, 0),
+    ])
+    _half(db, g, "away", 2, [
+        (0, 0, "uBB", 0, 1, 0),
+        (0, 1, "GIDP", 2, 0, 0),
+        (2, 0, "GO", 3, 0, 0),
+    ], start_score=2)
+    rv = pa_run_values(db, SEASON)
+    assert rv.values[h1[1]] == pytest.approx(5 / 3, abs=TIGHT)

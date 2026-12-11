@@ -168,7 +168,16 @@ def _run_values(pas: list[_Pa], re: dict[State, float]) -> RunValues:
             skipped += 1
             continue
         start = re.get((pa.outs, pa.bases))
-        end = 0.0 if pa.end_outs >= 3 else re.get((pa.end_outs, pa.end_bases))
+        end_bases = pa.end_bases
+        if pa.result in _EVENT_CODES["hr"]:
+            # Upstream data error: every HR has end_bases = 1, yet the next PA
+            # of the same half-inning always starts with bases = 0 (dev db
+            # 2023-2026: 1,373 HRs, all end_bases = 1; all 1,357 followed by
+            # another PA start empty). A home run clears the bases, so the
+            # correction lives here; core.plate_appearance keeps upstream's
+            # value as loaded.
+            end_bases = 0
+        end = 0.0 if pa.end_outs >= 3 else re.get((pa.end_outs, end_bases))
         if start is None or end is None:
             skipped += 1
             continue
