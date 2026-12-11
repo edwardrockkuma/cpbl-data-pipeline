@@ -137,6 +137,13 @@ def _parse_runner(raw: Any, path: str) -> Runner:
     )
 
 
+# Plausible pitch speeds in km/h, bounds included. The fastest pitch on record
+# is about 169 km/h; real data has typos such as 1441 and 451 (D4: drop the
+# value, keep the game, log a warning).
+VELOCITY_MIN_KMH = Decimal(50)
+VELOCITY_MAX_KMH = Decimal(170)
+
+
 def _parse_event(raw: Any, path: str, issues: list[Issue]) -> Event:
     ev_type = _require(raw, "type", path)
     if ev_type not in EVENT_TYPES:
@@ -164,6 +171,16 @@ def _parse_event(raw: Any, path: str, issues: list[Issue]) -> Event:
             "warning", "invalid_velocity",
             {"path": f"{path}.velocity", "value": raw.get("velocity")},
         ))
+    # is_finite first: Decimal("NaN") parses, but ordering it raises.
+    if velocity is not None and not (
+        velocity.is_finite() and VELOCITY_MIN_KMH <= velocity <= VELOCITY_MAX_KMH
+    ):
+        issues.append(Issue(
+            "warning", "invalid_velocity",
+            {"path": f"{path}.velocity", "value": raw.get("velocity"),
+             "reason": "out_of_range"},
+        ))
+        velocity = None
     return Event(
         type=ev_type,
         pitch_code=pitch_code,

@@ -218,6 +218,37 @@ def test_garbled_velocity_is_null_with_warning(bad: str) -> None:
     assert issue.detail == {"path": "awayPAList[1].events[1].velocity", "value": bad}
 
 
+@pytest.mark.parametrize("bad", ["1441", "451", "171", "49.9", "0", "-140", "NaN", "Infinity"])
+def test_out_of_range_velocity_is_null_with_warning(bad: str) -> None:
+    # Real data has values like 1441 and 451 km/h (dropped decimal point or
+    # typo). The fastest pitch ever is about 169 km/h, so anything outside
+    # [50, 170] is treated like a garbled value: dropped, game kept (D4).
+    raw = _load_small_game()
+    raw["awayPAList"][1]["events"][1]["velocity"] = bad
+
+    game, issues = parse_game(raw, kind="regular")
+
+    assert game.away.pas[1].events[1].velocity is None
+    (issue,) = [i for i in issues if i.issue_type == "invalid_velocity"]
+    assert issue.severity == "warning"
+    assert issue.detail == {
+        "path": "awayPAList[1].events[1].velocity",
+        "value": bad,
+        "reason": "out_of_range",
+    }
+
+
+@pytest.mark.parametrize("ok", ["50", "170", "169.9", "92.5"])
+def test_velocity_range_bounds_are_inclusive(ok: str) -> None:
+    raw = _load_small_game()
+    raw["awayPAList"][1]["events"][1]["velocity"] = ok
+
+    game, issues = parse_game(raw, kind="regular")
+
+    assert game.away.pas[1].events[1].velocity == Decimal(ok)
+    assert not [i for i in issues if i.issue_type == "invalid_velocity"]
+
+
 def test_non_identical_duplicate_pitcher_rows_are_summed() -> None:
     raw = _load_small_game()
     first = raw["homePitcherBox"][0]
