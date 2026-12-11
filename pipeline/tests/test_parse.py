@@ -29,8 +29,14 @@ def test_parse_small_game_counts() -> None:
     assert len(game.home.pas) == 3
     assert len(game.away.pas[1].events) == 2
     assert len(game.away.pas[1].events[1].runners) == 1
-    assert game.away.pas[1].events[1].runners[0].runner_name == "陳晨威"
-    assert game.away.pas[1].events[1].runners[0].scored is True
+    assert game.away.pas[1].events[1].runners[0].type == "PA"
+    assert game.away.pas[1].events[1].runners[0].runner_name == "林立"
+    assert game.away.pas[1].events[1].runners[0].scored is False
+    hr_runner = game.away.pas[0].events[-1].runners[0]
+    assert hr_runner.runner_name == "陳晨威"
+    assert hr_runner.scored is True
+    assert hr_runner.is_rbi is True
+    assert hr_runner.is_er is True
     assert len(game.home.pas[2].events) == 3
     assert game.home.pas[2].events[0].type == "SUB"
 

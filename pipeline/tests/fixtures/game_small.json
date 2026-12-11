@@ -139,7 +139,7 @@
       "endAwayScores": 1,
       "endHomeScores": 0,
       "result": "HR",
-      "RBI": 0,
+      "RBI": 1,
       "locationCode": "M7",
       "trajectory": "G",
       "hardness": "M",
@@ -172,7 +172,17 @@
           "isBall": false,
           "inPlay": true,
           "pitcherName": "黃子鵬",
-          "runners": []
+          "runners": [
+            {
+              "type": "PA",
+              "runnerName": "陳晨威",
+              "isOut": false,
+              "scored": true,
+              "isRBI": true,
+              "isER": true,
+              "ERPitcherName": "黃子鵬"
+            }
+          ]
         }
       ]
     },
@@ -194,7 +204,7 @@
       "awayScores": 1,
       "homeScores": 0,
       "endOuts": 0,
-      "endBases": 2,
+      "endBases": 1,
       "endAwayScores": 1,
       "endHomeScores": 0,
       "result": "SH_E",
@@ -232,13 +242,13 @@
           "pitcherName": "黃子鵬",
           "runners": [
             {
-              "type": "ADVANCE",
-              "runnerName": "陳晨威",
+              "type": "PA",
+              "runnerName": "林立",
               "isOut": false,
-              "scored": true,
+              "scored": false,
               "isRBI": false,
               "isER": false,
-              "ERPitcherName": "黃子鵬"
+              "ERPitcherName": null
             }
           ]
         }
@@ -256,13 +266,13 @@
       "catcherName": "高宇杰",
       "fielderNames": ["高宇杰"],
       "outs": 0,
-      "bases": 2,
+      "bases": 1,
       "balls": 0,
       "strikes": 0,
       "awayScores": 1,
       "homeScores": 0,
       "endOuts": 1,
-      "endBases": 2,
+      "endBases": 1,
       "endAwayScores": 1,
       "endHomeScores": 0,
       "result": "SO",
@@ -395,7 +405,7 @@
       "WP": 0,
       "BK": 0,
       "R": 1,
-      "ER": 0
+      "ER": 1
     }
   ],
   "homePAList": [
