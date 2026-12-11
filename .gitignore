@@ -5,6 +5,7 @@
 /docs/superpowers/
 /docs/decisions.md
 /docs/reading-guide.md
+/docs/session-notes/
 
 # Upstream data is never committed (ODC-By source, re-downloaded by the pipeline)
 data/
