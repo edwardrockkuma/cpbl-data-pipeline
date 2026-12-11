@@ -19,7 +19,7 @@ services:
   # Airflow 3 in one container (`airflow standalone`: api-server, scheduler,
   # dag-processor, triggerer) with LocalExecutor. Metadata lives in the
   # `airflow` database of the postgres service; business data in `cpbl`.
-  # UI: http://localhost:8081 (bound to 127.0.0.1 only). Login is user `admin`;
+  # UI: http://localhost:8091 (bound to 127.0.0.1 only). Login is user `admin`;
   # no password is committed: standalone generates one when the container is
   # created (a recreated container gets a new one). Read it with:
   #   scripts/with-isolated-docker.sh docker compose exec airflow \
@@ -30,8 +30,8 @@ services:
       dockerfile: pipeline/Dockerfile
     command: standalone
     ports:
-      # Host 8080 is reserved for the API. Override with AIRFLOW_UI_PORT if 8081 is taken.
-      - "127.0.0.1:${AIRFLOW_UI_PORT:-8081}:8080"
+      # Host 8080 is reserved for the API. Override with AIRFLOW_UI_PORT if 8091 is taken.
+      - "127.0.0.1:${AIRFLOW_UI_PORT:-8091}:8080"
     environment:
       AIRFLOW__CORE__EXECUTOR: LocalExecutor
       AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://cpbl:cpbl@postgres:5432/airflow
