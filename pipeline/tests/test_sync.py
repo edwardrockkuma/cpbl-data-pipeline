@@ -337,3 +337,50 @@ def test_unexpected_error_in_one_game_rejects_only_that_game(
     assert detail["file"] == "CPBL-2026-G2.json"
     assert detail["error_class"] == "KeyError"
     assert "boom" in detail["message"]
+
+
+def _odd(season: int, seq: int, code: str) -> dict:
+    raw = _game(season, seq)
+    raw["awayPAList"][0]["result"] = code
+    return raw
+
+
+def test_issues_of_a_skipped_older_game_are_not_kept(db, tmp_path: Path) -> None:
+    gh = FakeGithub()
+    gh.releases = [(
+        "v2", "2026-11-01T00:00:00Z",
+        [("CPBL-2026-G1-OpenData.zip", _zip([_odd(2026, 1, "NEW_A")]))],
+    )]
+    sync(db, gh.client(), tmp_path)
+
+    # an older release shows up later; its copy of game 1 loses to the newer one
+    gh.releases.append((
+        "v1", "2026-09-01T00:00:00Z",
+        [("CPBL-2026-G1-OpenData.zip", _zip([_odd(2026, 1, "OLD_B")]))],
+    ))
+    (report,) = sync(db, gh.client(), tmp_path)
+
+    assert report.skipped == 1
+    assert _count_issues(db, "detail::text LIKE '%OLD_B%'") == 0
+    assert _count_issues(db, "detail::text LIKE '%NEW_A%'") == 1
+
+
+def test_replaced_game_drops_issues_of_the_old_version(db, tmp_path: Path) -> None:
+    gh = FakeGithub()
+    gh.releases = [(
+        "v1", "2026-09-01T00:00:00Z",
+        [("CPBL-2026-G1-OpenData.zip", _zip([_odd(2026, 1, "OLD_B")]))],
+    )]
+    sync(db, gh.client(), tmp_path)
+    assert _count_issues(db, "detail::text LIKE '%OLD_B%'") == 1
+
+    gh.releases.append((
+        "v2", "2026-11-01T00:00:00Z",
+        [("CPBL-2026-G1-OpenData.zip", _zip([_game(2026, 1)]))],  # clean copy
+    ))
+    (report,) = sync(db, gh.client(), tmp_path)
+
+    assert report.replaced == 1
+    assert _count_issues(db, "detail::text LIKE '%OLD_B%'") == 0
+    assert _count_issues(db, "asset_id = (SELECT id FROM raw.ingested_asset"
+                             " WHERE release_tag = 'v1')") == 0

@@ -10,7 +10,7 @@ import httpx
 import psycopg
 
 from cpbl_pipeline.fetch import download_asset, iter_game_files
-from cpbl_pipeline.load import load_game, record_issues
+from cpbl_pipeline.load import load_game, record_issues, replace_game_issues
 from cpbl_pipeline.model import Issue, StructuralError
 from cpbl_pipeline.parse import parse_game
 from cpbl_pipeline.players import resolve_player_ids
@@ -141,9 +141,12 @@ def ingest_asset(
                 key = (game.season, game.kind, game.seq)
                 ids, id_issues = resolve_player_ids(game)
                 issues = [*issues, *id_issues, *reconcile(game, ids)]
-                record_issues(conn, asset_id, key, issues)
-                issue_count += len(issues)
                 result = load_game(conn, game, ids, asset_id, asset.published_at)
+                if result != "skipped_newer_exists":
+                    # Warnings describe the loaded version; a skipped copy's
+                    # warnings would describe data that is not in core.
+                    replace_game_issues(conn, asset_id, key, issues)
+                    issue_count += len(issues)
             except Exception as exc:
                 # One bad game must not block the asset (and every later run of
                 # it). Undo whatever the failed step left open, record why, go on.

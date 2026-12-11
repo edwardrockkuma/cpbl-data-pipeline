@@ -102,6 +102,39 @@ def record_issues(
             )
 
 
+def replace_game_issues(
+    conn: psycopg.Connection,
+    asset_id: int,
+    game_key: tuple[int, str, int],
+    issues: list[Issue],
+) -> None:
+    """Make `issues` the only issues of this game, in one transaction.
+
+    Issues describe the version of a game that is loaded, so when a game is
+    inserted or replaced, rows left by an older asset for the same
+    (season, kind, seq) are stale and are removed together with the new insert.
+    Requires an idle connection (see module docstring).
+    """
+    _require_idle(conn)
+    season, kind, seq = game_key
+    with conn.transaction():
+        with conn.cursor() as cur:
+            cur.execute(
+                "DELETE FROM raw.data_quality_issue"
+                " WHERE season = %s AND kind = %s AND seq = %s",
+                game_key,
+            )
+            cur.executemany(
+                "INSERT INTO raw.data_quality_issue"
+                " (asset_id, season, kind, seq, severity, issue_type, detail)"
+                " VALUES (%s, %s, %s, %s, %s, %s, %s)",
+                [
+                    (asset_id, season, kind, seq, i.severity, i.issue_type, Jsonb(i.detail))
+                    for i in issues
+                ],
+            )
+
+
 def _insert_game(cur, game: Game, asset_id: int, published_at: datetime) -> int:
     cur.execute(
         "INSERT INTO core.game (season, kind, seq, date, stadium,"
