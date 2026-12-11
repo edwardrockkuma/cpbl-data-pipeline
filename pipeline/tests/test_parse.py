@@ -110,3 +110,71 @@ def test_pa_list_not_array_raises() -> None:
 
     with pytest.raises(StructuralError, match="awayPAList"):
         parse_game(raw, kind="regular")
+
+
+@pytest.mark.parametrize(
+    ("mutate", "path"),
+    [
+        (lambda r: r["awayBatterBox"].__setitem__(2, None), r"awayBatterBox\[2\]"),
+        (lambda r: r["homePitcherBox"].__setitem__(0, "x"), r"homePitcherBox\[0\]"),
+        (
+            lambda r: r["homePAList"][0]["events"][1]["runners"].append(None),
+            r"homePAList\[0\]\.events\[1\]\.runners\[0\]",
+        ),
+    ],
+)
+def test_non_object_rows_raise_structural_error(mutate, path) -> None:
+    raw = _load_small_game()
+    mutate(raw)
+
+    with pytest.raises(StructuralError, match=path):
+        parse_game(raw, kind="regular")
+
+
+@pytest.mark.parametrize("bad", ["missing", ""])
+def test_box_row_without_player_id_raises(bad) -> None:
+    raw = _load_small_game()
+    if bad == "missing":
+        del raw["homePitcherBox"][0]["playerId"]
+    else:
+        raw["homePitcherBox"][0]["playerId"] = ""
+
+    with pytest.raises(StructuralError, match=r"homePitcherBox\[0\]\.playerId"):
+        parse_game(raw, kind="regular")
+
+
+def test_missing_box_field_defaults_zero_with_warning() -> None:
+    raw = _load_small_game()
+    del raw["awayBatterBox"][1]["SB"]
+    raw["homePitcherBox"][0]["ER"] = ""
+
+    game, issues = parse_game(raw, kind="regular")
+
+    assert game.away.batting[1].sb == 0
+    assert game.home.pitching[0].er == 0
+    found = sorted(
+        (i.detail["path"], i.detail["field"]) for i in issues if i.issue_type == "missing_box_field"
+    )
+    assert found == [("awayBatterBox[1]", "SB"), ("homePitcherBox[0]", "ER")]
+    assert all(i.severity == "warning" for i in issues if i.issue_type == "missing_box_field")
+
+
+def test_complete_box_rows_produce_no_missing_field_issue() -> None:
+    _game, issues = parse_game(_load_small_game(), kind="regular")
+
+    assert [i for i in issues if i.issue_type == "missing_box_field"] == []
+
+
+def test_pitcher_line_has_no_wp_bk() -> None:
+    game, _ = parse_game(_load_small_game(), kind="regular")
+
+    assert not hasattr(game.home.pitching[0], "wp")
+    assert not hasattr(game.home.pitching[0], "bk")
+
+
+def test_non_numeric_box_value_error_names_path() -> None:
+    raw = _load_small_game()
+    raw["awayBatterBox"][0]["HR"] = "abc"
+
+    with pytest.raises(StructuralError, match=r"awayBatterBox\[0\]\.HR"):
+        parse_game(raw, kind="regular")

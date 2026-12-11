@@ -131,8 +131,6 @@ class PitcherLine:
     ibb: int
     hb: int
     so: int
-    wp: int
-    bk: int
     r: int
     er: int
 

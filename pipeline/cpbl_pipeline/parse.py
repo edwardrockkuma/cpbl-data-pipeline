@@ -72,54 +72,59 @@ def _parse_date(value: Any, path: str) -> datetime | None:
         raise StructuralError(f"Invalid ISO date at {path}: {value!r}") from exc
 
 
-def _parse_batter(raw: dict[str, Any]) -> BatterLine:
-    return BatterLine(
-        player_id=str(raw.get("playerId", "")),
-        name=str(raw.get("playerName", "")),
-        order_no=_to_opt_int(raw.get("order")),
-        pa=_to_int(raw.get("PA")),
-        ab=_to_int(raw.get("AB")),
-        r=_to_int(raw.get("R")),
-        h=_to_int(raw.get("H")),
-        doubles=_to_int(raw.get("2B")),
-        triples=_to_int(raw.get("3B")),
-        hr=_to_int(raw.get("HR")),
-        rbi=_to_int(raw.get("RBI")),
-        bb=_to_int(raw.get("BB")),
-        ibb=_to_int(raw.get("IBB")),
-        hbp=_to_int(raw.get("HBP")),
-        so=_to_int(raw.get("SO")),
-        sh=_to_int(raw.get("SH")),
-        sf=_to_int(raw.get("SF")),
-        gidp=_to_int(raw.get("GIDP")),
-        sb=_to_int(raw.get("SB")),
-        cs=_to_int(raw.get("CS")),
-        e=_to_int(raw.get("E")),
-    )
+# Documented counting fields of a box row: (JSON key, model attribute).
+_BATTER_FIELDS = (
+    ("PA", "pa"), ("AB", "ab"), ("R", "r"), ("H", "h"), ("2B", "doubles"),
+    ("3B", "triples"), ("HR", "hr"), ("RBI", "rbi"), ("BB", "bb"), ("IBB", "ibb"),
+    ("HBP", "hbp"), ("SO", "so"), ("SH", "sh"), ("SF", "sf"), ("GIDP", "gidp"),
+    ("SB", "sb"), ("CS", "cs"), ("E", "e"),
+)
+_PITCHER_FIELDS = (
+    ("IPOuts", "ip_outs"), ("NP", "np"), ("BF", "bf"), ("H", "h"), ("HR", "hr"),
+    ("BB", "bb"), ("IBB", "ibb"), ("HB", "hb"), ("SO", "so"), ("R", "r"), ("ER", "er"),
+)
 
 
-def _parse_pitcher(raw: dict[str, Any]) -> PitcherLine:
-    return PitcherLine(
-        player_id=str(raw.get("playerId", "")),
-        name=str(raw.get("playerName", "")),
-        order_no=_to_opt_int(raw.get("order")),
-        ip_outs=_to_int(raw.get("IPOuts")),
-        np=_to_int(raw.get("NP")),
-        bf=_to_int(raw.get("BF")),
-        h=_to_int(raw.get("H")),
-        hr=_to_int(raw.get("HR")),
-        bb=_to_int(raw.get("BB")),
-        ibb=_to_int(raw.get("IBB")),
-        hb=_to_int(raw.get("HB")),
-        so=_to_int(raw.get("SO")),
-        wp=_to_int(raw.get("WP")),
-        bk=_to_int(raw.get("BK")),
-        r=_to_int(raw.get("R")),
-        er=_to_int(raw.get("ER")),
-    )
+def _box_row(
+    raw: Any, path: str, fields: tuple[tuple[str, str], ...], issues: list[Issue]
+) -> tuple[str, str, int | None, dict[str, int]]:
+    """Validate a box row; return (player_id, name, order, counting values).
+
+    A missing/empty playerId rejects the game. A missing/empty counting field
+    becomes 0 (DB columns are NOT NULL DEFAULT 0) plus a missing_box_field warning.
+    """
+    if not isinstance(raw, dict):
+        raise StructuralError(f"Expected object at {path}")
+    player_id = raw.get("playerId")
+    if player_id is None or player_id == "":
+        raise StructuralError(f"Missing required field {path}.playerId")
+    values: dict[str, int] = {}
+    for key, attr in fields:
+        value = raw.get(key)
+        if value is None or value == "":
+            issues.append(Issue("warning", "missing_box_field", {"path": path, "field": key}))
+            values[attr] = 0
+            continue
+        try:
+            values[attr] = int(value)
+        except (TypeError, ValueError) as exc:
+            raise StructuralError(f"Invalid number at {path}.{key}: {value!r}") from exc
+    return str(player_id), str(raw.get("playerName", "")), _to_opt_int(raw.get("order")), values
 
 
-def _parse_runner(raw: dict[str, Any]) -> Runner:
+def _parse_batter(raw: Any, path: str, issues: list[Issue]) -> BatterLine:
+    player_id, name, order_no, v = _box_row(raw, path, _BATTER_FIELDS, issues)
+    return BatterLine(player_id=player_id, name=name, order_no=order_no, **v)
+
+
+def _parse_pitcher(raw: Any, path: str, issues: list[Issue]) -> PitcherLine:
+    player_id, name, order_no, v = _box_row(raw, path, _PITCHER_FIELDS, issues)
+    return PitcherLine(player_id=player_id, name=name, order_no=order_no, **v)
+
+
+def _parse_runner(raw: Any, path: str) -> Runner:
+    if not isinstance(raw, dict):
+        raise StructuralError(f"Expected object at {path}")
     return Runner(
         type=raw.get("type"),
         runner_name=raw.get("runnerName"),
@@ -160,7 +165,7 @@ def _parse_event(raw: Any, path: str, issues: list[Issue]) -> Event:
         is_ball=raw.get("isBall"),
         in_play=raw.get("inPlay"),
         pitcher_name=raw.get("pitcherName"),
-        runners=[_parse_runner(r) for r in runners_raw],
+        runners=[_parse_runner(r, f"{path}.runners[{i}]") for i, r in enumerate(runners_raw)],
         detail={k: v for k, v in raw.items() if k != "runners"},
     )
 
@@ -213,7 +218,12 @@ def _parse_pa(raw: Any, path: str, issues: list[Issue]) -> PA:
 
 
 def _parse_side(raw: dict[str, Any], prefix: str, issues: list[Issue]) -> TeamSide:
-    scores = [_to_int(s) for s in _require_list(raw, f"{prefix}Scores")]
+    scores = []
+    for i, score in enumerate(_require_list(raw, f"{prefix}Scores")):
+        try:
+            scores.append(_to_int(score))
+        except (TypeError, ValueError) as exc:
+            raise StructuralError(f"Invalid number at {prefix}Scores[{i}]: {score!r}") from exc
     batting_raw = _require_list(raw, f"{prefix}BatterBox")
     pitching_raw = _require_list(raw, f"{prefix}PitcherBox")
     pa_raw = _require_list(raw, f"{prefix}PAList")
@@ -221,8 +231,8 @@ def _parse_side(raw: dict[str, Any], prefix: str, issues: list[Issue]) -> TeamSi
         team_id=str(_require(raw, f"{prefix}TeamId", "")),
         team=str(_require(raw, f"{prefix}Team", "")),
         line=scores,
-        batting=[_parse_batter(b) for b in batting_raw],
-        pitching=[_parse_pitcher(p) for p in pitching_raw],
+        batting=[_parse_batter(b, f"{prefix}BatterBox[{i}]", issues) for i, b in enumerate(batting_raw)],
+        pitching=[_parse_pitcher(p, f"{prefix}PitcherBox[{i}]", issues) for i, p in enumerate(pitching_raw)],
         pas=[_parse_pa(pa, f"{prefix}PAList[{i}]", issues) for i, pa in enumerate(pa_raw)],
     )
 
