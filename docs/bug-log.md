@@ -54,3 +54,17 @@
 - **原因**：上游有 21 球的球速能轉成數字但明顯打錯（13 球超過 165，最高 1441）；球種欄位空字串代表沒記錄
 - **解法**：解析時球速超出 50–170 km/h 存 NULL、記 `invalid_velocity`（`reason: out_of_range`）；球種空字串存 NULL、不記警告。重載後球速範圍 63–168
 - **怎麼發現**：Task 11 真資料檢查，看各球種最高球速
+
+## 2026-12-11 本專案（審查時抓到）：季後賽排行榜一律回 500
+
+- **症狀**：`GET /leaderboards/batting?season=2026&kind=challenge` 沒帶任何怪參數也回 500；使用者傳 `minPA=0.5`、`minIP=10.1` 也是 500
+- **原因**：規定打席＝球隊出賽數 × 3.1，存成小數（挑戰賽 3 場 → 9.3）。`pa`、`ip_outs` 是整數欄位，PostgreSQL 把查詢參數推斷成整數，收到 9.3 就報 `invalid input syntax for type integer`
+- **解法**：比較前先無條件進位成整數（`pa >= ceil(minPA)`、`ip_outs >= ceil(minIP × 3 − 1e-9)`，epsilon 避免浮點誤差多算一個出局），放在一個有單元測試的小函式；門檻參數加上限
+- **怎麼發現**：Task 14 code review 時直接打正在跑的 API 容器。測試沒抓到是因為 fixture 的出賽數剛好 30 場（× 3.1 = 93，是整數）——**測試資料挑「剛好整除」的數字會藏住這類錯誤**
+
+## 2026-12-11 第三方行為：Ajv 把 "Infinity"、"1e309" 轉成無限大，而且跳過 minimum／maximum 檢查
+
+- **症狀**：schema 已經寫了 `maximum: 10000`，`minPA=Infinity`、`season=Infinity`、`limit=1e309` 還是回 500
+- **原因**：Fastify 用的 Ajv 8 在型別轉換時把這些字串變成 ±Infinity，之後的 minimum／maximum 只對有限數字生效，等於放行
+- **解法**：在 app 加一個全域 `preHandler`，驗證之後檢查 query 與 path 參數，任何非有限數字一律回 400 `BAD_REQUEST`
+- **怎麼發現**：修上一筆時，加了 `maximum` 的測試仍然是 500，直接呼叫 ajv 確認行為
