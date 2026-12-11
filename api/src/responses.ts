@@ -14,6 +14,39 @@ export function errorBody(code: string, message: string): ErrorBody {
   return { error: { code, message } };
 }
 
+// An error a route raises on purpose (unknown season, missing player). The
+// shared error handler sends its code and message as they are; everything
+// else gets a code derived from the status (see errorCodeForStatus).
+export class HttpError extends Error {
+  constructor(
+    readonly statusCode: number,
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = "HttpError";
+  }
+}
+
+export function httpError(statusCode: number, code: string, message: string): HttpError {
+  return new HttpError(statusCode, code, message);
+}
+
+// Stable public codes for client errors Fastify raises itself, so its
+// internal FST_ERR_* codes never become part of the API contract.
+export function errorCodeForStatus(status: number): string {
+  switch (status) {
+    case 400:
+      return "BAD_REQUEST";
+    case 404:
+      return "NOT_FOUND";
+    case 415:
+      return "UNSUPPORTED_MEDIA_TYPE";
+    default:
+      return "CLIENT_ERROR";
+  }
+}
+
 export function ok<T>(data: T): Envelope<T> {
   return { data, attribution: ATTRIBUTION };
 }
@@ -29,7 +62,10 @@ export const errorResponseSchema = {
       required: ["code", "message"],
       additionalProperties: false,
       properties: {
-        code: { type: "string", examples: ["BAD_REQUEST", "NOT_FOUND", "INTERNAL_ERROR"] },
+        code: {
+          type: "string",
+          examples: ["BAD_REQUEST", "UNKNOWN_SEASON", "NOT_FOUND", "INTERNAL_ERROR"],
+        },
         message: { type: "string" },
       },
     },

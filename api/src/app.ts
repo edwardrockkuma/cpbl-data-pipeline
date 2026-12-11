@@ -3,7 +3,9 @@ import swaggerUi from "@fastify/swagger-ui";
 import Fastify, { type FastifyError, type FastifyInstance } from "fastify";
 import type { Kysely } from "kysely";
 import type { Database } from "./db.js";
-import { errorBody, errorResponseSchema } from "./responses.js";
+import { errorBody, errorCodeForStatus, errorResponseSchema, HttpError } from "./responses.js";
+import { leaderboardsRoutes } from "./routes/leaderboards.js";
+import { playersRoutes } from "./routes/players.js";
 import { seasonsRoutes } from "./routes/seasons.js";
 import { ATTRIBUTION } from "./attribution.js";
 
@@ -25,17 +27,22 @@ export function buildApp(deps: AppDeps, opts: AppOptions = {}): FastifyInstance 
 
   app.addSchema(errorResponseSchema);
 
-  // One handler shapes every error. Schema validation failures become 400;
+  // One handler shapes every error. Errors a route raises on purpose
+  // (HttpError) keep their code; schema validation failures become 400;
   // other client errors Fastify raises (bad JSON, unsupported media type)
-  // keep their status; anything else is a 500 whose details stay in the log,
-  // so SQL errors never reach the client.
-  app.setErrorHandler((err: FastifyError, request, reply) => {
+  // keep their status but get a code derived from it, never Fastify's
+  // internal FST_ERR_* code; anything else is a 500 whose details stay in
+  // the log, so SQL errors never reach the client.
+  app.setErrorHandler((err: FastifyError | HttpError, request, reply) => {
+    if (err instanceof HttpError) {
+      return reply.code(err.statusCode).send(errorBody(err.code, err.message));
+    }
     if (err.validation) {
       return reply.code(400).send(errorBody("BAD_REQUEST", err.message));
     }
     const status = err.statusCode ?? 500;
     if (status >= 400 && status < 500) {
-      return reply.code(status).send(errorBody(err.code ?? "BAD_REQUEST", err.message));
+      return reply.code(status).send(errorBody(errorCodeForStatus(status), err.message));
     }
     request.log.error({ err }, "unhandled error");
     return reply.code(500).send(errorBody("INTERNAL_ERROR", "Internal server error"));
@@ -69,6 +76,8 @@ export function buildApp(deps: AppDeps, opts: AppOptions = {}): FastifyInstance 
   app.register(swaggerUi, { routePrefix: "/docs" });
 
   app.register(seasonsRoutes, { db: deps.db });
+  app.register(leaderboardsRoutes, { db: deps.db });
+  app.register(playersRoutes, { db: deps.db });
 
   return app;
 }

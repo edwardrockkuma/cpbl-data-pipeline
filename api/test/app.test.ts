@@ -72,3 +72,30 @@ describe("app", () => {
     expect(res.json()).toMatchObject({ error: { code: "BAD_REQUEST" } });
   });
 });
+
+describe("error codes", () => {
+  it("client errors get a code from their status, never Fastify's FST_ERR_*", async () => {
+    // The API has no POST routes, so this test adds one to reach Fastify's
+    // own body-parsing errors.
+    const probeApp = buildApp({ db });
+    probeApp.post("/probe", async () => ({}));
+    probeApp.get("/conflict", async () => {
+      throw Object.assign(new Error("conflict"), { statusCode: 409, code: "FST_ERR_SOMETHING" });
+    });
+    try {
+      const post = (contentType: string, payload: string) =>
+        probeApp.inject({ method: "POST", url: "/probe", headers: { "content-type": contentType }, payload });
+      const cases = [
+        { res: await post("application/json", "{bad"), status: 400, code: "BAD_REQUEST" },
+        { res: await post("text/xml", "<a/>"), status: 415, code: "UNSUPPORTED_MEDIA_TYPE" },
+        { res: await probeApp.inject({ method: "GET", url: "/conflict" }), status: 409, code: "CLIENT_ERROR" },
+      ];
+      for (const { res, ...c } of cases) {
+        expect(res.statusCode, c.code).toBe(c.status);
+        expect(res.json().error.code, c.code).toBe(c.code);
+      }
+    } finally {
+      await probeApp.close();
+    }
+  });
+});

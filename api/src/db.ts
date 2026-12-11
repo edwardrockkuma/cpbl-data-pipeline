@@ -41,6 +41,16 @@ export interface PlayerTable {
   name: ReadOnly<string>;
 }
 
+// Every name a player has appeared under (renames, typos fixed upstream).
+// first_seen_game_id is the core.game id where the name first appeared;
+// null if that game was deleted.
+export interface PlayerNameTable {
+  player_id: ReadOnly<string>;
+  name: ReadOnly<string>;
+  // bigint, so node-postgres returns it as a string.
+  first_seen_game_id: ReadOnly<string | null>;
+}
+
 type SeasonKey = {
   season: ReadOnly<number>;
   kind: ReadOnly<string>;
@@ -135,6 +145,7 @@ export interface Database {
   "raw.ingested_asset": IngestedAssetTable;
   "core.game": GameTable;
   "core.player": PlayerTable;
+  "core.player_name": PlayerNameTable;
   "stats.batting_season": BattingSeasonTable;
   "stats.pitching_season": PitchingSeasonTable;
   "stats.pitch_arsenal": PitchArsenalTable;

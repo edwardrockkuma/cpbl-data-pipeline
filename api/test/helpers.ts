@@ -30,8 +30,22 @@ export type TestDb = {
     sourceAssetId: string;
     sourcePublishedAt: string;
   }): Promise<string>;
+  // Inserts one row into any table. Columns not given fall back to the
+  // table's defaults, so callers spread BATTING_ZEROS / PITCHING_ZEROS for
+  // the NOT NULL counts they are not testing.
+  insertRow(table: string, row: Record<string, unknown>): Promise<void>;
   close(): Promise<void>;
 };
+
+// Every NOT NULL count of stats.batting_season / stats.pitching_season set to
+// 0, so a test only spells out the columns it is about.
+export const BATTING_ZEROS = Object.fromEntries(
+  ["g", "pa", "ab", "r", "h", "singles", "doubles", "triples", "hr", "tb", "rbi", "bb", "ibb",
+    "hbp", "so", "sh", "sf", "gidp", "sb", "cs"].map((c) => [c, 0]),
+);
+export const PITCHING_ZEROS = Object.fromEntries(
+  ["g", "ip_outs", "bf", "np", "h", "hr", "bb", "ibb", "hb", "so", "r", "er", "ip"].map((c) => [c, 0]),
+);
 
 // Drops raw / core / stats and applies every migration in filename order,
 // giving each test file an empty schema identical to production.
@@ -65,6 +79,15 @@ export async function resetTestDb(): Promise<TestDb> {
         [season, kind, seq, sourceAssetId, sourcePublishedAt],
       );
       return rows[0]!.id;
+    },
+    async insertRow(table, row) {
+      // Table and column names come from test code only, never from input.
+      const cols = Object.keys(row);
+      const placeholders = cols.map((_, i) => `$${i + 1}`).join(", ");
+      await pool.query(
+        `INSERT INTO ${table} (${cols.join(", ")}) VALUES (${placeholders})`,
+        Object.values(row),
+      );
     },
     close: () => pool.end(),
   };
