@@ -83,6 +83,7 @@
 - **症狀**：`make up` 之後馬上打 `GET /seasons` 回 500，log 是 `relation "core.game" does not exist`
 - **原因**：schema 只由 DAG 的 `diff_against_ingested` 套用（`migrate()`），API 不跑 migration；空資料庫在第一次 DAG 執行前沒有任何資料表。500 的回應本身是對的（不外流 SQL 細節），只是看起來像壞掉
 - **解法**：先寫進 README（「第一次 DAG 跑完之前 API 會回 500」），程式沒改。要改的話可以讓 API 啟動時檢查 schema、回 503 並說明「尚未載入資料」，或在 compose 加一個只跑 migration 的一次性服務；這是設計變更，留給作者決定
+- **後續**（同日，作者決定）：共用的 error handler 把 PostgreSQL 的 `42P01`（資料表不存在）與 `3F000`（schema 不存在）對應成 503 `DATA_NOT_READY`，訊息說明「資料尚未載入，請啟用 Airflow DAG」；其他資料庫錯誤仍是不透露細節的 500。README 同步改寫
 - **怎麼發現**：Task 16 全套冒煙，等 Airflow 就緒時順手打了 API
 
 ## 2026-12-12 本專案（冒煙時發現）：啟用 DAG 時會自己排一次，手動觸發的那次變成空跑

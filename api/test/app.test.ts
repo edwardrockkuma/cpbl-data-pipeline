@@ -2,9 +2,11 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { buildApp } from "../src/app.js";
 import { createDb } from "../src/db.js";
+import pg from "pg";
 import { TEST_DATABASE_URL } from "./helpers.js";
 
-// These tests never query the database; the pool connects lazily.
+// Only the DATA_NOT_READY test queries the database (it drops the
+// schemas first); the pool connects lazily.
 const db = createDb(TEST_DATABASE_URL);
 let app: FastifyInstance;
 
@@ -35,6 +37,9 @@ describe("app", () => {
     expect(seasons.responses["404"].content["application/json"].schema).toEqual({
       $ref: "#/components/schemas/ErrorResponse",
     });
+    expect(seasons.responses["503"].content["application/json"].schema).toEqual({
+      $ref: "#/components/schemas/ErrorResponse",
+    });
   });
 
   it("GET /docs serves the interactive documentation page", async () => {
@@ -63,6 +68,23 @@ describe("app", () => {
     } finally {
       await brokenApp.close();
       await brokenDb.destroy();
+    }
+  });
+
+  it("before the pipeline has created the schema, a route returns 503 DATA_NOT_READY", async () => {
+    // A fresh database: the API does not run migrations, the Airflow DAG
+    // does (diff_against_ingested). Later test files rebuild the schema.
+    const pool = new pg.Pool({ connectionString: TEST_DATABASE_URL, max: 1 });
+    try {
+      await pool.query("DROP SCHEMA IF EXISTS stats, core, raw CASCADE");
+    } finally {
+      await pool.end();
+    }
+    for (const url of ["/seasons", "/data-quality", "/leaderboards/batting?season=2026"]) {
+      const res = await app.inject({ method: "GET", url });
+      expect(res.statusCode, url).toBe(503);
+      expect(res.json().error.code, url).toBe("DATA_NOT_READY");
+      expect(res.json().error.message, url).toMatch(/not been loaded/);
     }
   });
 

@@ -64,7 +64,7 @@ export const errorResponseSchema = {
       properties: {
         code: {
           type: "string",
-          examples: ["BAD_REQUEST", "UNKNOWN_SEASON", "NOT_FOUND", "INTERNAL_ERROR"],
+          examples: ["BAD_REQUEST", "UNKNOWN_SEASON", "NOT_FOUND", "INTERNAL_ERROR", "DATA_NOT_READY"],
         },
         message: { type: "string" },
       },
@@ -75,8 +75,10 @@ export const errorResponseSchema = {
 const errorRef = { $ref: "ErrorResponse#" } as const;
 
 // Error responses every route documents. 404 is included because the
-// not-found handler answers for any path, including typos of real routes.
-export const errorResponses = { 400: errorRef, 404: errorRef, 500: errorRef } as const;
+// not-found handler answers for any path, including typos of real routes;
+// 503 (DATA_NOT_READY) because every route reads tables that do not exist
+// until the pipeline's first run.
+export const errorResponses = { 400: errorRef, 404: errorRef, 500: errorRef, 503: errorRef } as const;
 
 // Wraps a route's data schema in the success envelope.
 export function envelope<S extends object>(data: S) {

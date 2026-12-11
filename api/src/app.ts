@@ -11,6 +11,16 @@ import { playersRoutes } from "./routes/players.js";
 import { seasonsRoutes } from "./routes/seasons.js";
 import { ATTRIBUTION } from "./attribution.js";
 
+// PostgreSQL SQLSTATEs raised when the schema the API reads does not exist:
+// 42P01 undefined_table, 3F000 invalid_schema_name. pg puts the SQLSTATE in
+// err.code. Any other database error stays a generic 500.
+const SCHEMA_MISSING_SQLSTATES = new Set(["42P01", "3F000"]);
+
+function isSchemaMissing(err: unknown): boolean {
+  const code = (err as { code?: unknown }).code;
+  return typeof code === "string" && SCHEMA_MISSING_SQLSTATES.has(code);
+}
+
 export type AppDeps = { db: Kysely<Database> };
 export type AppOptions = { logger?: boolean };
 
@@ -51,8 +61,9 @@ export function buildApp(deps: AppDeps, opts: AppOptions = {}): FastifyInstance 
   // (HttpError) keep their code; schema validation failures become 400;
   // other client errors Fastify raises (bad JSON, unsupported media type)
   // keep their status but get a code derived from it, never Fastify's
-  // internal FST_ERR_* code; anything else is a 500 whose details stay in
-  // the log, so SQL errors never reach the client.
+  // internal FST_ERR_* code; a missing schema (fresh database) is a 503
+  // DATA_NOT_READY; anything else is a 500 whose details stay in the log,
+  // so SQL errors never reach the client.
   app.setErrorHandler((err: FastifyError | HttpError, request, reply) => {
     if (err instanceof HttpError) {
       return reply.code(err.statusCode).send(errorBody(err.code, err.message));
@@ -63,6 +74,19 @@ export function buildApp(deps: AppDeps, opts: AppOptions = {}): FastifyInstance 
     const status = err.statusCode ?? 500;
     if (status >= 400 && status < 500) {
       return reply.code(status).send(errorBody(errorCodeForStatus(status), err.message));
+    }
+    if (isSchemaMissing(err)) {
+      // A fresh database: the Airflow DAG has not applied the migrations
+      // yet. Not a server bug, so a 503 that says what to do, not a 500.
+      request.log.warn({ err }, "schema not created yet");
+      return reply
+        .code(503)
+        .send(
+          errorBody(
+            "DATA_NOT_READY",
+            "Data has not been loaded yet: enable the Airflow DAG rebas_release_sync and wait for its first run",
+          ),
+        );
     }
     request.log.error({ err }, "unhandled error");
     return reply.code(500).send(errorBody("INTERNAL_ERROR", "Internal server error"));

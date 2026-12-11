@@ -108,7 +108,7 @@ open http://localhost:8090/docs   # OpenAPI document
 
 - Every published port binds to `127.0.0.1` only: API `8090` (`8080` inside the container, the Cloud Run convention), Airflow UI `8091`, PostgreSQL `5434`. Override with `API_PORT` / `AIRFLOW_UI_PORT` if they are taken
 - Optional: set `GITHUB_TOKEN` to raise the GitHub API rate limit
-- **API queries return 500 until the first DAG run has finished**: the DAG's first step applies the schema; the API does not run migrations
+- **Before any data is loaded, the API returns 503 `DATA_NOT_READY`**: the DAG's `diff_against_ingested` task applies the schema; the API does not run migrations. Once the schema exists and until the load finishes, it returns 200 with empty data (`/seasons` returns an empty array, queries for a specific season return 400 unknown season)
 - Triggering the DAG again with no new asset stops at `diff_against_ingested`; download, load and stats refresh are all skipped (about 2 seconds)
 
 **A measured run from an empty database** (2026-12-12, local Docker, images already built)

@@ -108,7 +108,7 @@ open http://localhost:8090/docs   # OpenAPI 文件
 
 - 對外 port 都只綁 `127.0.0.1`：API `8090`（容器內 `8080`，Cloud Run 慣例）、Airflow UI `8091`、PostgreSQL `5434`。被占用時用 `API_PORT`、`AIRFLOW_UI_PORT` 覆寫
 - 可選：設 `GITHUB_TOKEN` 提高 GitHub API 的速率上限
-- **第一次 DAG 跑完之前，API 查詢會回 500**：schema 由 DAG 的第一步套用，API 不負責 migration
+- **資料還沒載入時，API 回 503 `DATA_NOT_READY`**：schema 由 DAG 的 `diff_against_ingested` 套用，API 不負責 migration。schema 建好之後、載入完成之前回 200 但資料是空的（`/seasons` 回空陣列，指定季別的查詢回 400 不存在的球季）
 - 再觸發一次 DAG 時，沒有新 asset 就在 `diff_against_ingested` 結束，下載、載入、重算統計全部跳過（約 2 秒）
 
 **從空資料庫跑一次的實測**（2026-12-12，本機 Docker，映像已 build 過）
