@@ -155,11 +155,20 @@ def _parse_event(raw: Any, path: str, issues: list[Issue]) -> Event:
     runners_raw = raw.get("runners") or []
     if not isinstance(runners_raw, list):
         raise StructuralError(f"Expected array at {path}.runners")
+    try:
+        velocity = _to_decimal(raw.get("velocity"), f"{path}.velocity")
+    except StructuralError:
+        # Optional field, sometimes garbled upstream: keep the game, drop the value.
+        velocity = None
+        issues.append(Issue(
+            "warning", "invalid_velocity",
+            {"path": f"{path}.velocity", "value": raw.get("velocity")},
+        ))
     return Event(
         type=ev_type,
         pitch_code=pitch_code,
         pitch_type=pitch_type,
-        velocity=_to_decimal(raw.get("velocity"), f"{path}.velocity"),
+        velocity=velocity,
         coord_x=_to_decimal(raw.get("coordX"), f"{path}.coordX"),
         coord_y=_to_decimal(raw.get("coordY"), f"{path}.coordY"),
         is_strike=raw.get("isStrike"),

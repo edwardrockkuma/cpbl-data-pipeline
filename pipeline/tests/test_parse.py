@@ -201,3 +201,18 @@ def test_duplicate_pitcher_row_is_dropped_with_warning() -> None:
     assert issue.detail["path"] == f"homePitcherBox[{before}]"
     assert issue.detail["player_id"] == dup["playerId"]
     assert issue.detail["identical"] is True
+
+
+@pytest.mark.parametrize("bad", [" ", "137a", "12+"])
+def test_garbled_velocity_is_null_with_warning(bad: str) -> None:
+    # Seen in real data (e.g. ' ', '137a', '12+'): velocity is optional, so a typo
+    # in it must not reject the whole game (D4: only structural errors reject).
+    raw = _load_small_game()
+    raw["awayPAList"][1]["events"][1]["velocity"] = bad
+
+    game, issues = parse_game(raw, kind="regular")
+
+    assert game.away.pas[1].events[1].velocity is None
+    (issue,) = [i for i in issues if i.issue_type == "invalid_velocity"]
+    assert issue.severity == "warning"
+    assert issue.detail == {"path": "awayPAList[1].events[1].velocity", "value": bad}
