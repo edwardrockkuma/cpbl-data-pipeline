@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 import pytest
 
 from cpbl_pipeline.stats.run_values import (
+    InsufficientDataError,
     compute_league_constants,
     compare_re24_with_upstream,
     fip_constant,
@@ -474,3 +475,15 @@ def test_home_run_leaves_bases_empty_despite_upstream_end_bases(db):
     ], start_score=2)
     rv = pa_run_values(db, SEASON)
     assert rv.values[h1[1]] == pytest.approx(5 / 3, abs=TIGHT)
+
+
+def test_insufficient_data_raises_dedicated_error(db):
+    # refresh_stats treats only this error as "no constants for the season".
+    _fip_fixture(db)  # pitching only: no PAs for any wOBA event
+    with pytest.raises(InsufficientDataError, match="no plate appearances"):
+        linear_weights(db, SEASON)
+    db.rollback()
+    with pytest.raises(InsufficientDataError, match="no innings pitched"):
+        fip_constant(db, 2025)
+    db.rollback()
+    assert issubclass(InsufficientDataError, ValueError)

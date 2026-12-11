@@ -24,6 +24,12 @@ from cpbl_pipeline.load import _require_idle
 
 State = tuple[int, int]  # (outs 0-2, bases 0-7)
 
+
+class InsufficientDataError(ValueError):
+    """The season has too little data to derive league constants (no PA for
+    some wOBA event, or no innings pitched). Raised only by those guards, so
+    callers can tell "not enough data yet" apart from a bug."""
+
 # Half-innings that can be cut short by a walk-off: the home half from the
 # 9th inning on ends the moment the winning run scores, so the runs that
 # "would have scored" in the rest of the inning are never observed.
@@ -247,7 +253,7 @@ def _weights(
     # it would silently feed every wOBA, so refuse instead.
     missing = [e for e in (*_EVENT_CODES, "out") if counts[e] == 0]
     if missing:
-        raise ValueError(f"season {season}: no plate appearances for {missing}")
+        raise InsufficientDataError(f"season {season}: no plate appearances for {missing}")
     rv_out = sums["out"] / counts["out"]
     unscaled = {e: sums[e] / counts[e] - rv_out for e in _EVENT_CODES}
 
@@ -298,7 +304,7 @@ def _fip_constant(conn: psycopg.Connection, season: int) -> float:
         )
         ip_outs, er, hr, bb, hb, so = (int(v) for v in cur.fetchone())
     if ip_outs == 0:
-        raise ValueError(f"season {season}: no innings pitched")
+        raise InsufficientDataError(f"season {season}: no innings pitched")
     ip = ip_outs / 3
     lg_era = 9 * er / ip
     return lg_era - (13 * hr + 3 * (bb + hb) - 2 * so) / ip

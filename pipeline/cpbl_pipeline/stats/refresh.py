@@ -18,7 +18,10 @@ import psycopg
 
 from cpbl_pipeline.constants import RESULT_COUNTING, SWING_CODES, WHIFF_CODES
 from cpbl_pipeline.load import _require_idle
-from cpbl_pipeline.stats.run_values import compute_league_constants
+from cpbl_pipeline.stats.run_values import (
+    InsufficientDataError,
+    compute_league_constants,
+)
 from cpbl_pipeline.stats.zones import zone_of
 
 log = logging.getLogger(__name__)
@@ -231,10 +234,13 @@ def refresh_stats(conn: psycopg.Connection, seasons: list[int] | None = None) ->
     """Rebuild every stats.* season table for `seasons` (None = all in core.game).
 
     League constants are computed per season first, each committed on its
-    own; a season whose constants cannot be derived (e.g. no regular-season
-    games yet) is logged, its stale constants row is dropped, and its wOBA /
-    FIP come out NULL. The rebuild itself is one transaction. Requires an idle
-    connection and commits its own transactions (same contract as load.py).
+    own; a season whose constants cannot be derived (InsufficientDataError,
+    e.g. no regular-season games yet) is logged, its stale constants row is
+    dropped, and its wOBA / FIP come out NULL. Any other error propagates.
+    The rebuild itself is one transaction. Because the league constants
+    commit before that transaction, a failed rebuild can leave new constants
+    beside old stats until the next refresh. Requires an idle connection and
+    commits its own transactions (same contract as load.py).
     """
     _require_idle(conn)
     if seasons is None:
@@ -247,7 +253,9 @@ def refresh_stats(conn: psycopg.Connection, seasons: list[int] | None = None) ->
     for season in seasons:
         try:
             compute_league_constants(conn, season)
-        except ValueError as exc:
+        except InsufficientDataError as exc:
+            # Only "not enough data yet"; any other error is a bug and must
+            # fail the refresh instead of quietly NULLing wOBA / FIP.
             log.warning("season %d: no league constants (%s)", season, exc)
             no_constants.append(season)
 

@@ -438,3 +438,26 @@ def test_stale_league_constants_are_dropped(db):
         cur.execute("SELECT count(*) FROM stats.league_constants")
         assert cur.fetchone()[0] == 0
     db.commit()
+
+
+def test_unexpected_error_in_league_constants_propagates(db, monkeypatch):
+    # Only "not enough data" (InsufficientDataError) means "no constants for
+    # this season". Any other error is a bug: refresh must fail loudly instead
+    # of quietly writing NULL wOBA / FIP, and the existing stats stay as is.
+    import cpbl_pipeline.stats.refresh as refresh_module
+
+    _rich_league(db)
+    refresh_stats(db)
+    before = _snapshot(db)
+
+    def broken(conn, season):
+        raise ValueError("a bug, not missing data")
+
+    monkeypatch.setattr(refresh_module, "compute_league_constants", broken)
+    with pytest.raises(ValueError, match="a bug"):
+        refresh_stats(db)
+    assert _snapshot(db) == before
+    with db.cursor() as cur:
+        cur.execute("SELECT count(*) FROM stats.league_constants")
+        assert cur.fetchone()[0] == 1
+    db.commit()
