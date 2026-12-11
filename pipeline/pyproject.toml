@@ -15,6 +15,9 @@ airflow = [
 dev = [
     "pytest>=8.0",
 ]
+golden = [
+    "playwright==1.65.2",
+]
 
 [build-system]
 requires = ["hatchling"]
@@ -22,3 +25,9 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["cpbl_pipeline"]
+
+[tool.pytest.ini_options]
+# Slow tests (tests/test_golden.py) need the full dev database; the default
+# run, make test-py and CI skip them. Run: uv run pytest -m slow tests/test_golden.py
+markers = ["slow: needs the dev database loaded with a full season"]
+addopts = "-m 'not slow'"

@@ -118,6 +118,8 @@ SELECT b.season, b.kind, b.player_id, b.g, b.ip_outs, b.bf, b.np, b.h, b.hr,
        9 * b.er / nullif(b.ip_outs / 3.0::float8, 0),
        (b.bb + b.h) / nullif(b.ip_outs / 3.0::float8, 0),
        b.so::float8 / nullif(b.bf, 0),
+       -- Pitcher walk rate keeps ibb: the official pitcher table counts
+       -- intentional walks here, unlike its batter table (Task 12).
        b.bb::float8 / nullif(b.bf, 0),
        (b.so - b.bb)::float8 / nullif(b.bf, 0),
        (13 * b.hr + 3 * (b.bb + b.hb) - 2 * b.so)
