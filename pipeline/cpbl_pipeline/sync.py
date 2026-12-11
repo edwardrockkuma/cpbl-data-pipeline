@@ -123,25 +123,38 @@ def ingest_asset(
     inserted = replaced = skipped = rejected = issue_count = 0
     try:
         for name, raw_bytes in iter_game_files(zip_path):
+            key = None
             try:
-                raw = json.loads(raw_bytes)
-                if not isinstance(raw, dict):
-                    raise StructuralError("game file is not a JSON object")
-                game, issues = parse_game(raw, asset.kind)
-            except (json.JSONDecodeError, UnicodeDecodeError, StructuralError) as exc:
-                record_issues(conn, asset_id, None, [Issue(
-                    "error", "structural_error",
-                    {"file": name, "message": str(exc) or type(exc).__name__},
+                try:
+                    raw = json.loads(raw_bytes)
+                    if not isinstance(raw, dict):
+                        raise StructuralError("game file is not a JSON object")
+                    game, issues = parse_game(raw, asset.kind)
+                except (json.JSONDecodeError, UnicodeDecodeError, StructuralError) as exc:
+                    record_issues(conn, asset_id, None, [Issue(
+                        "error", "structural_error",
+                        {"file": name, "message": str(exc) or type(exc).__name__},
+                    )])
+                    rejected += 1
+                    issue_count += 1
+                    continue
+                key = (game.season, game.kind, game.seq)
+                ids, id_issues = resolve_player_ids(game)
+                issues = [*issues, *id_issues, *reconcile(game, ids)]
+                record_issues(conn, asset_id, key, issues)
+                issue_count += len(issues)
+                result = load_game(conn, game, ids, asset_id, asset.published_at)
+            except Exception as exc:
+                # One bad game must not block the asset (and every later run of
+                # it). Undo whatever the failed step left open, record why, go on.
+                conn.rollback()
+                record_issues(conn, asset_id, key, [Issue(
+                    "error", "load_error",
+                    {"file": name, "error_class": type(exc).__name__, "message": str(exc)},
                 )])
                 rejected += 1
                 issue_count += 1
                 continue
-            ids, id_issues = resolve_player_ids(game)
-            issues = [*issues, *id_issues, *reconcile(game, ids)]
-            key = (game.season, game.kind, game.seq)
-            record_issues(conn, asset_id, key, issues)
-            issue_count += len(issues)
-            result = load_game(conn, game, ids, asset_id, asset.published_at)
             if result == "inserted":
                 inserted += 1
             elif result == "replaced":

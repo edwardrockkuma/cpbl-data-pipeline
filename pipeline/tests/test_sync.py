@@ -295,3 +295,45 @@ def test_retried_asset_keeps_one_structural_error(db, tmp_path: Path) -> None:
 
     assert _count_issues(db, "issue_type = 'structural_error'") == 1
     assert report.rejected == 1
+
+
+def test_unexpected_error_in_one_game_rejects_only_that_game(
+    db, tmp_path: Path, monkeypatch
+) -> None:
+    import cpbl_pipeline.sync as sync_module
+
+    real_load = sync_module.load_game
+    calls = {"n": 0}
+
+    def flaky(conn, game, ids, asset_id, published_at):
+        calls["n"] += 1
+        if game.seq == 2:
+            conn.execute("SELECT 1")  # leave a transaction open, like a real failure
+            raise KeyError("boom")
+        return real_load(conn, game, ids, asset_id, published_at)
+
+    monkeypatch.setattr(sync_module, "load_game", flaky)
+    gh = FakeGithub()
+    gh.releases = [(
+        "v1", "2026-10-01T00:00:00Z",
+        [("CPBL-2026-G1-G3-OpenData.zip", _zip([_game(2026, 1), _game(2026, 2), _game(2026, 3)]))],
+    )]
+
+    (report,) = sync(db, gh.client(), tmp_path)
+
+    assert (report.inserted, report.rejected) == (2, 1)
+    with db.cursor() as cur:
+        cur.execute("SELECT seq FROM core.game ORDER BY seq")
+        assert [r[0] for r in cur.fetchall()] == [1, 3]
+        cur.execute(
+            "SELECT severity, season, kind, seq, detail FROM raw.data_quality_issue"
+            " WHERE issue_type = 'load_error'"
+        )
+        ((severity, season, kind, seq, detail),) = cur.fetchall()
+        cur.execute("SELECT completed_at IS NOT NULL FROM raw.ingested_asset")
+        assert cur.fetchone()[0] is True
+    assert severity == "error"
+    assert (season, kind, seq) == (2026, "regular", 2)
+    assert detail["file"] == "CPBL-2026-G2.json"
+    assert detail["error_class"] == "KeyError"
+    assert "boom" in detail["message"]
