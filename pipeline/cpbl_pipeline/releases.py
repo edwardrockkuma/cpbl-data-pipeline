@@ -1,7 +1,8 @@
 """Discover and classify CPBL Open Data release assets from GitHub."""
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import datetime
+import os
 import re
 
 import httpx
@@ -9,6 +10,8 @@ import httpx
 from cpbl_pipeline.constants import UPSTREAM_REPO
 
 _ASSET_NAME_RE = re.compile(r"^CPBL-(\d{4})-.*\.zip$")
+_TRUSTED_HOSTS = ("api.github.com", "github.com")
+_DATETIME_FIELDS = ("published_at", "updated_at")
 
 
 @dataclass(frozen=True)
@@ -21,6 +24,40 @@ class ReleaseAsset:
     updated_at: datetime
     season: int
     kind: str  # regular | challenge | taiwan_series
+
+
+def asset_to_dict(asset: ReleaseAsset) -> dict:
+    """JSON-safe form of an asset (datetimes as ISO 8601), e.g. for Airflow XCom."""
+    data = asdict(asset)
+    for field in _DATETIME_FIELDS:
+        data[field] = data[field].isoformat()
+    return data
+
+
+def asset_from_dict(data: dict) -> ReleaseAsset:
+    """Inverse of asset_to_dict."""
+    values = dict(data)
+    for field in _DATETIME_FIELDS:
+        values[field] = datetime.fromisoformat(values[field])
+    return ReleaseAsset(**values)
+
+
+def github_client() -> httpx.Client:
+    """GitHub client; the token (if any) is only ever sent to GitHub hosts."""
+    token = os.environ.get("GITHUB_TOKEN")
+
+    def add_auth(request: httpx.Request) -> None:
+        host = request.url.host
+        if token and (host in _TRUSTED_HOSTS or host.endswith(".github.com")):
+            request.headers["Authorization"] = f"Bearer {token}"
+
+    return httpx.Client(
+        base_url="https://api.github.com",
+        headers={"Accept": "application/vnd.github+json"},
+        timeout=httpx.Timeout(60.0),
+        follow_redirects=True,
+        event_hooks={"request": [add_auth]},
+    )
 
 
 def parse_asset_name(name: str) -> tuple[int, str] | None:

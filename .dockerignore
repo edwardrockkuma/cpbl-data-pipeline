@@ -1,0 +1,7 @@
+# Build context is the repo root; send only what pipeline/Dockerfile copies.
+*
+!pipeline/pyproject.toml
+!pipeline/cpbl_pipeline/
+!pipeline/dags/
+!db/migrations/
+**/__pycache__

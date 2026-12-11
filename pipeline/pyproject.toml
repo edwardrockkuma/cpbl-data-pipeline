@@ -9,6 +9,9 @@ dependencies = [
 ]
 
 [dependency-groups]
+airflow = [
+    "apache-airflow==3.4.0",
+]
 dev = [
     "pytest>=8.0",
 ]
