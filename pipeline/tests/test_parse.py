@@ -216,3 +216,42 @@ def test_garbled_velocity_is_null_with_warning(bad: str) -> None:
     (issue,) = [i for i in issues if i.issue_type == "invalid_velocity"]
     assert issue.severity == "warning"
     assert issue.detail == {"path": "awayPAList[1].events[1].velocity", "value": bad}
+
+
+def test_non_identical_duplicate_pitcher_rows_are_summed() -> None:
+    raw = _load_small_game()
+    first = raw["homePitcherBox"][0]
+    second = dict(first, order=99, IPOuts=2, NP=7, BF=3, SO=1)
+    raw["homePitcherBox"].append(second)
+    n = len(raw["homePitcherBox"])
+
+    game, issues = parse_game(raw, kind="regular")
+
+    assert len(game.home.pitching) == n - 1
+    line = game.home.pitching[0]
+    assert line.order_no == first["order"]
+    assert line.ip_outs == first["IPOuts"] + 2
+    assert line.np == first["NP"] + 7
+    assert line.bf == first["BF"] + 3
+    assert line.so == first["SO"] + 1
+    (issue,) = [i for i in issues if i.issue_type == "duplicate_box_row"]
+    assert issue.detail["identical"] is False
+
+
+def test_non_identical_duplicate_batter_rows_are_summed() -> None:
+    raw = _load_small_game()
+    first = raw["awayBatterBox"][0]
+    raw["awayBatterBox"].append(dict(first, order=99, PA=1, AB=1, H=1, HR=1, RBI=2))
+    n = len(raw["awayBatterBox"])
+
+    game, issues = parse_game(raw, kind="regular")
+
+    assert len(game.away.batting) == n - 1
+    line = game.away.batting[0]
+    assert line.order_no == first["order"]
+    assert (line.pa, line.ab, line.h, line.hr) == (
+        first["PA"] + 1, first["AB"] + 1, first["H"] + 1, first["HR"] + 1,
+    )
+    assert line.rbi == first["RBI"] + 2
+    (issue,) = [i for i in issues if i.issue_type == "duplicate_box_row"]
+    assert issue.detail["identical"] is False

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from dataclasses import replace
+from dataclasses import fields, replace
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -227,11 +227,13 @@ def _parse_pa(raw: Any, path: str, issues: list[Issue]) -> PA:
     )
 
 
-def _drop_duplicate_players(lines: list, box: str, issues: list[Issue]) -> list:
-    """Keep the first row per player_id; the box tables key on (game, side, player).
+def _merge_duplicate_players(lines: list, box: str, issues: list[Issue]) -> list:
+    """Collapse rows sharing a player_id; the box tables key on (game, side, player).
 
-    Upstream sometimes lists a player twice (2024 G273: same pitcher, identical
-    stats). Rows are compared ignoring order_no; the dropped row is reported.
+    Upstream sometimes lists a player twice. Rows are compared ignoring order_no.
+    An identical copy is dropped (2024 G273: same pitcher, identical stats). A
+    row with different numbers is summed into the first row, which keeps its
+    order_no, so no real stats are lost. Either way it is reported.
     """
     kept: dict[str, Any] = {}
     for i, line in enumerate(lines):
@@ -240,6 +242,13 @@ def _drop_duplicate_players(lines: list, box: str, issues: list[Issue]) -> list:
             kept[line.player_id] = line
             continue
         identical = replace(first, order_no=None) == replace(line, order_no=None)
+        if not identical:
+            counting = {
+                f.name: getattr(first, f.name) + getattr(line, f.name)
+                for f in fields(first)
+                if f.name not in ("player_id", "name", "order_no")
+            }
+            kept[line.player_id] = replace(first, **counting)
         issues.append(Issue("warning", "duplicate_box_row", {
             "path": f"{box}[{i}]", "player_id": line.player_id, "identical": identical,
         }))
@@ -260,11 +269,11 @@ def _parse_side(raw: dict[str, Any], prefix: str, issues: list[Issue]) -> TeamSi
         team_id=str(_require(raw, f"{prefix}TeamId", "")),
         team=str(_require(raw, f"{prefix}Team", "")),
         line=scores,
-        batting=_drop_duplicate_players(
+        batting=_merge_duplicate_players(
             [_parse_batter(b, f"{prefix}BatterBox[{i}]", issues) for i, b in enumerate(batting_raw)],
             f"{prefix}BatterBox", issues,
         ),
-        pitching=_drop_duplicate_players(
+        pitching=_merge_duplicate_players(
             [_parse_pitcher(p, f"{prefix}PitcherBox[{i}]", issues) for i, p in enumerate(pitching_raw)],
             f"{prefix}PitcherBox", issues,
         ),
