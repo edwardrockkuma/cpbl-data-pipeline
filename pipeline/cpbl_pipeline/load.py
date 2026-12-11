@@ -1,13 +1,15 @@
 """Per-game replacement loading into the core schema.
 
-Transaction approach: psycopg 3 opens an implicit transaction on the first
-statement of a non-autocommit connection, and `conn.transaction()` inside an
-already-open transaction only creates a SAVEPOINT (nothing would really commit
-or roll back). So every public function first calls `conn.commit()` to put the
-connection in the idle state, then wraps its work in `conn.transaction()`,
-which now issues a real BEGIN and COMMITs on normal exit / ROLLBACKs on any
-exception. Side effect: any uncommitted work the caller had pending is
-committed by that first call; callers should not leave work pending.
+Transaction contract: `load_game` and `record_issues` REQUIRE an idle
+connection (no transaction open) and raise RuntimeError otherwise. They never
+commit work the caller has pending: the caller may hold an uncommitted
+raw.ingested_asset row that must only become durable after the whole asset is
+processed. Each call then runs in its own real transaction: psycopg 3 opens an
+implicit transaction on the first statement of a non-autocommit connection, and
+`conn.transaction()` inside an open transaction would only create a SAVEPOINT,
+so the idle requirement is also what makes `conn.transaction()` issue a real
+BEGIN, COMMIT on normal exit and ROLLBACK on any exception. Callers must commit
+or roll back before calling, and after reading from the connection.
 """
 
 from __future__ import annotations
@@ -20,6 +22,14 @@ from psycopg.types.json import Jsonb
 
 from cpbl_pipeline.model import Game, Issue, TeamSide
 from cpbl_pipeline.players import ResolvedIds
+
+def _require_idle(conn: psycopg.Connection) -> None:
+    if conn.info.transaction_status != psycopg.pq.TransactionStatus.IDLE:
+        raise RuntimeError(
+            "connection must be idle (no open transaction); commit or roll back "
+            "pending work before calling, this function never commits it for you"
+        )
+
 
 LoadResult = Literal["inserted", "replaced", "skipped_newer_exists"]
 
@@ -38,7 +48,7 @@ def load_game(
     Equal published_at replaces (idempotent rerun); strictly newer existing
     data wins and nothing changes.
     """
-    conn.commit()  # see module docstring: make conn.transaction() a real BEGIN
+    _require_idle(conn)
     with conn.transaction():
         with conn.cursor() as cur:
             cur.execute(
@@ -56,7 +66,7 @@ def load_game(
                 result = "replaced"
             game_id = _insert_game(cur, game, asset_id, published_at)
             sides = {"away": game.away, "home": game.home}
-            _upsert_players(cur, game_id, sides)
+            _upsert_players(cur, game, game_id, sides)
             _insert_boxes(cur, game_id, sides)
             _insert_pas(cur, game_id, sides, ids)
     return result
@@ -69,6 +79,7 @@ def record_issues(
     issues: list[Issue],
 ) -> None:
     """Insert data quality issues in their own transaction (committed on return).
+    Requires an idle connection (see module docstring).
 
     Deliberately independent of load_game: a rejected game produces issues but
     no load, and a skipped or failed load must not lose the issues recorded for
@@ -77,7 +88,7 @@ def record_issues(
     if not issues:
         return
     season, kind, seq = game_key if game_key is not None else (None, None, None)
-    conn.commit()
+    _require_idle(conn)
     with conn.transaction():
         with conn.cursor() as cur:
             cur.executemany(
@@ -106,15 +117,22 @@ def _insert_game(cur, game: Game, asset_id: int, published_at: datetime) -> int:
     return cur.fetchone()[0]
 
 
-def _upsert_players(cur, game_id: int, sides: dict[str, TeamSide]) -> None:
-    pairs: dict[str, str] = {}  # player_id -> name; later rows win (latest name)
+def _upsert_players(cur, game: Game, game_id: int, sides: dict[str, TeamSide]) -> None:
+    pairs: dict[str, str] = {}  # player_id -> name within this game
     for team in sides.values():
         for row in (*team.batting, *team.pitching):
             pairs[row.player_id] = row.name
+    # name_as_of = game date. Overwrite only when this game is at least as new as
+    # the stored one (or nothing is stored). A game without a date (NULL) never
+    # overwrites an existing name: `NULL >= x` is NULL, so the WHERE is false.
+    # NULL stored name_as_of is filled/overwritten by any dated game.
     cur.executemany(
-        "INSERT INTO core.player (player_id, name) VALUES (%s, %s)"
-        " ON CONFLICT (player_id) DO UPDATE SET name = EXCLUDED.name",
-        list(pairs.items()),
+        "INSERT INTO core.player (player_id, name, name_as_of) VALUES (%s, %s, %s)"
+        " ON CONFLICT (player_id) DO UPDATE"
+        " SET name = EXCLUDED.name, name_as_of = EXCLUDED.name_as_of"
+        " WHERE core.player.name_as_of IS NULL"
+        " OR EXCLUDED.name_as_of >= core.player.name_as_of",
+        [(pid, name, game.date) for pid, name in pairs.items()],
     )
     names = {
         (row.player_id, row.name)

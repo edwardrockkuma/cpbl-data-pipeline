@@ -45,7 +45,9 @@ def _asset(conn, name: str = "a.zip", published_at: datetime = NOV) -> int:
 def _count(conn, table: str) -> int:
     with conn.cursor() as cur:
         cur.execute(f"SELECT count(*) FROM {table}")
-        return cur.fetchone()[0]
+        n = cur.fetchone()[0]
+    conn.commit()  # keep the connection idle: load_game requires it
+    return n
 
 
 def test_load_inserts_all_rows(db):
@@ -145,3 +147,77 @@ def test_record_issues_with_and_without_game_key(db):
             (2026, "regular", 1, "x", {"a": 1}),
             (None, None, None, "y", {}),
         ]
+
+
+def _pending_caller_work(conn) -> int:
+    """Insert an asset row and leave it uncommitted, as Task 8 would."""
+    with conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO raw.ingested_asset (release_tag, asset_name, published_at,"
+            " sha256, game_count, rejected_count, issue_count)"
+            " VALUES ('v', 'pending.zip', %s, 'x', 1, 0, 0) RETURNING id",
+            (NOV,),
+        )
+        return cur.fetchone()[0]
+
+
+def test_load_game_refuses_pending_caller_work_and_never_commits_it(db):
+    game, ids = _parsed(_raw())
+    pending_id = _pending_caller_work(db)
+    with pytest.raises(RuntimeError, match="idle"):
+        load_game(db, game, ids, pending_id, NOV)
+    db.rollback()  # caller abandons its work; it must not have been committed
+    assert _count(db, "raw.ingested_asset") == 0
+    assert _count(db, "core.game") == 0
+
+
+def test_record_issues_refuses_pending_caller_work_and_never_commits_it(db):
+    pending_id = _pending_caller_work(db)
+    with pytest.raises(RuntimeError, match="idle"):
+        record_issues(db, pending_id, None, [Issue("error", "y", {})])
+    db.rollback()
+    assert _count(db, "raw.ingested_asset") == 0
+    assert _count(db, "raw.data_quality_issue") == 0
+
+
+def _game_named(name: str, seq: int, date: datetime | None):
+    game, ids = _parsed(_raw())
+    game.seq = seq
+    game.date = date
+    game.away.batting[0].name = name
+    return game, ids, game.away.batting[0].player_id
+
+
+def _player_name(conn, pid: str) -> str:
+    with conn.cursor() as cur:
+        cur.execute("SELECT name FROM core.player WHERE player_id = %s", (pid,))
+        name = cur.fetchone()[0]
+    conn.commit()
+    return name
+
+
+def test_older_game_does_not_revert_player_name(db):
+    asset = _asset(db)
+    late, ids, pid = _game_named("New Name", 1, datetime(2026, 9, 1))
+    early, ids2, _ = _game_named("Old Name", 2, datetime(2026, 4, 1))
+    load_game(db, late, ids, asset, NOV)
+    load_game(db, early, ids2, asset, NOV)
+    assert _player_name(db, pid) == "New Name"
+
+
+def test_newer_game_updates_player_name(db):
+    asset = _asset(db)
+    early, ids, pid = _game_named("Old Name", 1, datetime(2026, 4, 1))
+    late, ids2, _ = _game_named("New Name", 2, datetime(2026, 9, 1))
+    load_game(db, early, ids, asset, NOV)
+    load_game(db, late, ids2, asset, NOV)
+    assert _player_name(db, pid) == "New Name"
+
+
+def test_undated_game_never_overwrites_player_name(db):
+    asset = _asset(db)
+    dated, ids, pid = _game_named("Dated Name", 1, datetime(2026, 4, 1))
+    undated, ids2, _ = _game_named("Undated Name", 2, None)
+    load_game(db, dated, ids, asset, NOV)
+    load_game(db, undated, ids2, asset, NOV)
+    assert _player_name(db, pid) == "Dated Name"

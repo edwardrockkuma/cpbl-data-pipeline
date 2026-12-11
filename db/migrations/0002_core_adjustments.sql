@@ -3,3 +3,7 @@
 -- corrected here instead of being edited.
 ALTER TABLE core.pitching_box DROP COLUMN IF EXISTS wp;
 ALTER TABLE core.pitching_box DROP COLUMN IF EXISTS bk;
+
+-- core.player.name is the name as of the newest game seen; name_as_of is that
+-- game's date, so reloading an older release cannot revert a rename.
+ALTER TABLE core.player ADD COLUMN IF NOT EXISTS name_as_of timestamp;
