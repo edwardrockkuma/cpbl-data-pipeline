@@ -184,3 +184,20 @@ def test_non_numeric_box_value_error_names_path() -> None:
 
     with pytest.raises(StructuralError, match=r"awayBatterBox\[0\]\.HR"):
         parse_game(raw, kind="regular")
+
+
+def test_duplicate_pitcher_row_is_dropped_with_warning() -> None:
+    # Seen in real data (2024 G273): the same pitcher listed twice, identical stats.
+    raw = _load_small_game()
+    dup = dict(raw["homePitcherBox"][0], order=99)
+    raw["homePitcherBox"].append(dup)
+    before = len(raw["homePitcherBox"]) - 1
+
+    game, issues = parse_game(raw, kind="regular")
+
+    assert len(game.home.pitching) == before
+    (issue,) = [i for i in issues if i.issue_type == "duplicate_box_row"]
+    assert issue.severity == "warning"
+    assert issue.detail["path"] == f"homePitcherBox[{before}]"
+    assert issue.detail["player_id"] == dup["playerId"]
+    assert issue.detail["identical"] is True
