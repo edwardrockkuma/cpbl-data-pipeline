@@ -23,6 +23,7 @@ from cpbl_pipeline.releases import (
     github_client,
     list_release_assets,
 )
+from cpbl_pipeline.stats.refresh import refresh_stats as refresh_all_stats
 from cpbl_pipeline.sync import ingest_asset as ingest_one_asset
 from cpbl_pipeline.sync import pending_assets
 
@@ -90,8 +91,20 @@ def rebas_release_sync():
 
     @task
     def refresh_stats(reports: list[dict]) -> None:
-        # Placeholder until Task 11 provides cpbl_pipeline's refresh_stats.
-        log.info("refresh_stats placeholder: %d asset report(s)", len(list(reports)))
+        """Rebuild every season's stats tables.
+
+        All seasons, not just those of the ingested assets: the asset reports
+        do not carry seasons, a full rebuild of all seasons takes seconds,
+        and a formula change reaches every season on the next run that has
+        new data. Skipped with everything else when no asset is pending
+        (D12 short-circuit).
+        """
+        log.info("refreshing stats after %d asset report(s)", len(list(reports)))
+        conn = connect(_cpbl_dsn())
+        try:
+            refresh_all_stats(conn)
+        finally:
+            conn.close()
 
     pending = diff_against_ingested(list_releases())
     refresh_stats(ingest_asset.expand(asset=pending))

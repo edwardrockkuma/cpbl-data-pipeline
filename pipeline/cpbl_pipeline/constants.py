@@ -42,6 +42,11 @@ PITCH_CODES = frozenset({
     "H",
 })
 
+# Pitch codes where the batter swung, and the subset where he missed.
+# TRY_BUNT is a bunt attempt that missed, so it is a whiff like SW.
+SWING_CODES = frozenset({"SW", "F", "FT", "H", "FOUL_BUNT", "TRY_BUNT", "BUNT"})
+WHIFF_CODES = frozenset({"SW", "TRY_BUNT"})
+
 PITCH_TYPES = frozenset({
     "FF",
     "SI",
