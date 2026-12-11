@@ -56,6 +56,22 @@ beforeAll(async () => {
     });
   }
 
+  // 2026 challenge: team_games 3 gives fractional thresholds, min_pa 9.3 and
+  // min_ip 3 (9 outs). C9 / Q8 sit just below them, C10 / Q9 just at or above.
+  await testDb.insertRow("stats.qualified", { season: 2026, kind: "challenge", team_games: 3 });
+  for (const [id, pa] of [["C9", 9], ["C10", 10]] as const) {
+    await testDb.insertRow("core.player", { player_id: id, name: id });
+    await testDb.insertRow("stats.batting_season", {
+      ...BATTING_ZEROS, season: 2026, kind: "challenge", player_id: id, pa, woba: 0.3,
+    });
+  }
+  for (const [id, outs] of [["Q8", 8], ["Q9", 9]] as const) {
+    await testDb.insertRow("core.player", { player_id: id, name: id });
+    await testDb.insertRow("stats.pitching_season", {
+      ...PITCHING_ZEROS, season: 2026, kind: "challenge", player_id: id, ip_outs: outs, ip: outs / 3, fip: 3,
+    });
+  }
+
   db = createDb(TEST_DATABASE_URL);
   app = buildApp({ db });
   await app.ready();
@@ -149,5 +165,55 @@ describe("unknown season", () => {
     const huge = await app.inject({ method: "GET", url: "/leaderboards/batting?season=99999999999" });
     expect(huge.statusCode).toBe(400);
     expect(huge.json().error.code).toBe("BAD_REQUEST");
+  });
+});
+
+describe("fractional thresholds", () => {
+  it("default thresholds that are not whole numbers filter at the boundary", async () => {
+    // min_pa 9.3: 9 PA is short, 10 PA qualifies.
+    const batting = await app.inject({ method: "GET", url: "/leaderboards/batting?season=2026&kind=challenge" });
+    expect(batting.statusCode).toBe(200);
+    expect(ids(batting.json())).toEqual(["C10"]);
+
+    // min_ip 3 = 9 outs: 8 outs is short, 9 outs qualifies.
+    const pitching = await app.inject({ method: "GET", url: "/leaderboards/pitching?season=2026&kind=challenge" });
+    expect(pitching.statusCode).toBe(200);
+    expect(ids(pitching.json())).toEqual(["Q9"]);
+  });
+
+  it("non-integer minPA and minIP are accepted", async () => {
+    const minPA = await app.inject({ method: "GET", url: "/leaderboards/batting?season=2026&minPA=0.5" });
+    expect(minPA.statusCode).toBe(200);
+    expect(ids(minPA.json())).toEqual(["B2", "B1", "B3", "B4"]);
+
+    // 2.9 IP = 8.7 outs -> 9: Q8 out, Q9 in.
+    const minIP = await app.inject({ method: "GET", url: "/leaderboards/pitching?season=2026&kind=challenge&minIP=2.9" });
+    expect(minIP.statusCode).toBe(200);
+    expect(ids(minIP.json())).toEqual(["Q9"]);
+
+    const half = await app.inject({ method: "GET", url: "/leaderboards/pitching?season=2026&minIP=0.5" });
+    expect(half.statusCode).toBe(200);
+    expect(ids(half.json())).toEqual(["P2", "P1", "P3"]);
+  });
+
+  it("infinite or overflowing thresholds return 400", async () => {
+    for (const url of [
+      "/leaderboards/batting?season=2026&minPA=Infinity",
+      "/leaderboards/batting?season=2026&minPA=1e309",
+      "/leaderboards/batting?season=2026&minPA=10001",
+      "/leaderboards/pitching?season=2026&minIP=Infinity",
+      "/leaderboards/pitching?season=2026&minIP=1e309",
+      // Ajv 8 coerces "Infinity" / "1e309" to Infinity and then skips its
+      // range checks (they only run on finite numbers), so these pass the
+      // schema; app.ts rejects non-finite numbers after validation.
+      "/leaderboards/batting?season=2026&minPA=-Infinity",
+      "/leaderboards/batting?season=Infinity",
+      "/leaderboards/batting?season=2026&limit=Infinity",
+      "/players/A1?season=1e309",
+    ]) {
+      const res = await app.inject({ method: "GET", url });
+      expect(res.statusCode, url).toBe(400);
+      expect(res.json().error.code, url).toBe("BAD_REQUEST");
+    }
   });
 });

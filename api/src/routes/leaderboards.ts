@@ -4,6 +4,12 @@ import type { Database } from "../db.js";
 import { assertSeasonExists, qualifiedThresholds } from "../lookups.js";
 import { kindParam, limitParam, orderParam, seasonParam, type Kind } from "../params.js";
 import { envelope, errorResponses, ok } from "../responses.js";
+import { minOutsFromInnings, minPlateAppearances } from "../thresholds.js";
+
+// Upper bound for minPA / minIP. No season comes near it (a full CPBL
+// regular season is about 120 team games, 372 PA to qualify); it keeps
+// Infinity and 1e309 out, which would otherwise reach the query.
+const MAX_THRESHOLD = 10000;
 import {
   battingSelect,
   battingStatsProperties,
@@ -111,9 +117,11 @@ export const leaderboardsRoutes: FastifyPluginAsync<{ db: Kysely<Database> }> = 
           minPA: {
             type: "number",
             minimum: 0,
+            maximum: MAX_THRESHOLD,
             description:
-              "Minimum plate appearances (>=). Defaults to the qualified threshold of the season " +
-              "and kind (team games x 3.1), or 0 when there is none.",
+              "Minimum plate appearances (>=); a fraction rounds up (9.3 means at least 10 PA). " +
+              "Defaults to the qualified threshold of the season and kind (team games x 3.1), " +
+              "or 0 when there is none.",
           },
         },
         battingStatsProperties,
@@ -129,7 +137,8 @@ export const leaderboardsRoutes: FastifyPluginAsync<{ db: Kysely<Database> }> = 
         .select(["b.player_id as playerId", "pl.name", ...battingSelect])
         .where("b.season", "=", q.season)
         .where("b.kind", "=", q.kind)
-        .where("b.pa", ">=", minPA)
+        // pa is int: a fractional parameter would be a PostgreSQL error.
+        .where("b.pa", ">=", minPlateAppearances(minPA))
         .orderBy(BATTING_SORT[q.sort], (ob) => (q.order === "desc" ? ob.desc() : ob.asc()).nullsLast())
         .orderBy("b.player_id")
         .limit(q.limit)
@@ -152,10 +161,12 @@ export const leaderboardsRoutes: FastifyPluginAsync<{ db: Kysely<Database> }> = 
           minIP: {
             type: "number",
             minimum: 0,
+            maximum: MAX_THRESHOLD,
             description:
-              "Minimum innings pitched (>=), in true innings (6.2 innings is 6.667). Defaults to " +
-              "the qualified threshold of the season and kind (one inning per team game), or 0 " +
-              "when there is none.",
+              "Minimum innings pitched (>=) as a plain decimal, not box-score notation: 10.1 is " +
+              "10.1 innings, not 10 1/3. It is converted to outs, rounding up (10.1 IP = 30.3 " +
+              "outs, so at least 31 outs). Defaults to the qualified threshold of the season and " +
+              "kind (one inning per team game), or 0 when there is none.",
           },
         },
         pitchingStatsProperties,
@@ -172,9 +183,9 @@ export const leaderboardsRoutes: FastifyPluginAsync<{ db: Kysely<Database> }> = 
         .where("p.season", "=", q.season)
         .where("p.kind", "=", q.kind)
         // Compare whole outs, not the float ip column: ip = ip_outs / 3 is
-        // inexact (20 outs = 6.666...), while outs >= innings * 3 is exact
-        // for integer thresholds.
-        .where("p.ip_outs", ">=", minIP * 3)
+        // inexact (20 outs = 6.666...). ip_outs is int, so the threshold is
+        // rounded up to whole outs first (see thresholds.ts).
+        .where("p.ip_outs", ">=", minOutsFromInnings(minIP))
         .orderBy(PITCHING_SORT[q.sort], (ob) => (q.order === "desc" ? ob.desc() : ob.asc()).nullsLast())
         .orderBy("p.player_id")
         .limit(q.limit)

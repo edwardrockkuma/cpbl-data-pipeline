@@ -3,7 +3,7 @@ import swaggerUi from "@fastify/swagger-ui";
 import Fastify, { type FastifyError, type FastifyInstance } from "fastify";
 import type { Kysely } from "kysely";
 import type { Database } from "./db.js";
-import { errorBody, errorCodeForStatus, errorResponseSchema, HttpError } from "./responses.js";
+import { errorBody, errorCodeForStatus, errorResponseSchema, HttpError, httpError } from "./responses.js";
 import { leaderboardsRoutes } from "./routes/leaderboards.js";
 import { playersRoutes } from "./routes/players.js";
 import { seasonsRoutes } from "./routes/seasons.js";
@@ -26,6 +26,24 @@ export function buildApp(deps: AppDeps, opts: AppOptions = {}): FastifyInstance 
   });
 
   app.addSchema(errorResponseSchema);
+
+  // Ajv 8 coerces "Infinity", "-Infinity" and "1e309" to +/-Infinity and
+  // then skips minimum / maximum, which only run on finite numbers. Such a
+  // value passes every number or integer schema and would reach PostgreSQL
+  // as an error (a 500). This hook runs after validation, on every route,
+  // and turns any non-finite number in the query or path into a 400.
+  app.addHook("preHandler", async (request) => {
+    for (const [part, values] of [
+      ["querystring", request.query],
+      ["params", request.params],
+    ] as const) {
+      for (const [key, value] of Object.entries((values ?? {}) as Record<string, unknown>)) {
+        if (typeof value === "number" && !Number.isFinite(value)) {
+          throw httpError(400, "BAD_REQUEST", `${part}/${key} must be a finite number`);
+        }
+      }
+    }
+  });
 
   // One handler shapes every error. Errors a route raises on purpose
   // (HttpError) keep their code; schema validation failures become 400;
