@@ -1,0 +1,3 @@
+CREATE DATABASE cpbl;
+CREATE DATABASE cpbl_test;
+CREATE DATABASE airflow;

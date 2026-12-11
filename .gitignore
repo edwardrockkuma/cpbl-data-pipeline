@@ -1,0 +1,19 @@
+# Agent config (local only)
+/AGENTS.md
+/.agents/
+/.superpowers/
+/docs/superpowers/
+/docs/decisions.md
+
+# Upstream data is never committed (ODC-By source, re-downloaded by the pipeline)
+data/
+*.zip
+
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
+
+# Node
+node_modules/
+api/dist/
