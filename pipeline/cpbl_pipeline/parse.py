@@ -154,7 +154,11 @@ def _parse_event(raw: Any, path: str, issues: list[Issue]) -> Event:
         raise StructuralError(f"Invalid pitchCode at {path}.pitchCode: {pitch_code!r}")
 
     pitch_type = raw.get("pitchType")
-    if pitch_type is not None and pitch_type != "" and pitch_type not in PITCH_TYPES:
+    if isinstance(pitch_type, str) and not pitch_type.strip():
+        # '' (256 pitches in real data) means "not recorded", like an empty
+        # velocity: NULL without an issue.
+        pitch_type = None
+    if pitch_type is not None and pitch_type not in PITCH_TYPES:
         issues.append(
             Issue("warning", "unknown_pitch_type", {"path": f"{path}.pitchType", "pitch_type": pitch_type})
         )

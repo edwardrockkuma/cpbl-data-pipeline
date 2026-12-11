@@ -66,6 +66,19 @@ def test_unknown_result_is_warning() -> None:
     assert warnings[0].detail["result"] == "SH_E"
 
 
+@pytest.mark.parametrize("blank", ["", " ", "  \t"])
+def test_blank_pitch_type_is_none_without_warning(blank: str) -> None:
+    # Real data has 256 pitches with pitchType ''. Like an empty velocity, it
+    # means "not recorded": stored as NULL, no issue.
+    raw = _load_small_game()
+    raw["awayPAList"][0]["events"][0]["pitchType"] = blank
+
+    game, issues = parse_game(raw, kind="regular")
+
+    assert game.away.pas[0].events[0].pitch_type is None
+    assert not [i for i in issues if i.issue_type == "unknown_pitch_type"]
+
+
 def test_unknown_pitch_type_is_warning() -> None:
     raw = _load_small_game()
     raw["awayPAList"][0]["events"][0]["pitchType"] = "XX"
