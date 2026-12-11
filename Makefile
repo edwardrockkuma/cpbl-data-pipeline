@@ -1,4 +1,9 @@
-.PHONY: db-up test-py test-api golden
+.PHONY: up db-up test-py test-api golden
+
+# Whole local stack: postgres, Airflow (UI 127.0.0.1:8091) and the API
+# (127.0.0.1:8090). Builds the airflow and api images when needed.
+up:
+	./scripts/with-isolated-docker.sh docker compose up -d --build --wait postgres airflow api
 
 db-up:
 	./scripts/with-isolated-docker.sh docker compose up -d --wait postgres

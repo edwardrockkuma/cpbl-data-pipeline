@@ -68,3 +68,26 @@
 - **原因**：Fastify 用的 Ajv 8 在型別轉換時把這些字串變成 ±Infinity，之後的 minimum／maximum 只對有限數字生效，等於放行
 - **解法**：在 app 加一個全域 `preHandler`，驗證之後檢查 query 與 path 參數，任何非有限數字一律回 400 `BAD_REQUEST`
 - **怎麼發現**：修上一筆時，加了 `maximum` 的測試仍然是 500，直接呼叫 ajv 確認行為
+
+## 2026-12-12 全套冒煙（Task 16）：耗時紀錄
+
+從空的資料庫 volume 跑一次（另開 compose project `cpbl-smoke`，不動開發用資料庫；映像已 build 過）：
+
+- `make up` 到 postgres、airflow、api 都 healthy：16 秒；Airflow 列得出 DAG：再約 10 秒
+- 全量載入（scheduled run）：2 分 43 秒。`list_releases` 3 秒、`ingest_asset` × 16 共 2 分 35 秒、`refresh_stats` 3 秒；16 個 asset、1,417 場、拒收 0；19 個 task 全部 success
+- 手動觸發的第二次：2.2 秒，`ingest_asset`、`refresh_stats` 都是 skipped（沒有新 asset）
+- `GET /leaderboards/batting?season=2026` 回 23 位達規定打者；資料品質問題 1,923 筆（`invalid_velocity` 35 筆，比 Task 8 冒煙時的 14 筆多，是 Task 11 加了 50–170 km/h 範圍檢查）
+
+## 2026-12-12 本專案（冒煙時發現）：DAG 第一次跑完之前，API 一律回 500
+
+- **症狀**：`make up` 之後馬上打 `GET /seasons` 回 500，log 是 `relation "core.game" does not exist`
+- **原因**：schema 只由 DAG 的 `diff_against_ingested` 套用（`migrate()`），API 不跑 migration；空資料庫在第一次 DAG 執行前沒有任何資料表。500 的回應本身是對的（不外流 SQL 細節），只是看起來像壞掉
+- **解法**：先寫進 README（「第一次 DAG 跑完之前 API 會回 500」），程式沒改。要改的話可以讓 API 啟動時檢查 schema、回 503 並說明「尚未載入資料」，或在 compose 加一個只跑 migration 的一次性服務；這是設計變更，留給作者決定
+- **怎麼發現**：Task 16 全套冒煙，等 Airflow 就緒時順手打了 API
+
+## 2026-12-12 本專案（冒煙時發現）：啟用 DAG 時會自己排一次，手動觸發的那次變成空跑
+
+- **症狀**：照計畫「啟用 → 觸發」做，Airflow 裡出現兩個 run：`scheduled__...` 做了全量載入，`manual__...` 排在後面，2 秒就結束、下游全部 skipped
+- **原因**：DAG 是 `@daily`、`catchup=False`、`max_active_runs=1`。啟用時 Airflow 會立刻排「最近一個區間」的 scheduled run；手動觸發的 run 只能等它跑完，那時已經沒有待處理的 asset，被 short-circuit 跳過（D12 的設計，行為正確）
+- **解法**：README 改成「啟用 DAG 就會開始全量載入，不需要再手動觸發」，手動觸發列為之後重跑用
+- **怎麼發現**：Task 16 全套冒煙，查 `dag_run` 表時看到兩個 run

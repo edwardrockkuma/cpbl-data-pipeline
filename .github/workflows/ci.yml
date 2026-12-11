@@ -1,0 +1,112 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# Both jobs mirror the local Makefile targets (test-py, test-api). Each job
+# runs on its own runner with its own postgres:17 service container, so the
+# two suites never share cpbl_test (they both drop and rebuild its schema).
+# Service containers start before checkout and cannot mount repo files, so
+# docker/postgres-init.sql (cpbl, cpbl_test, airflow) is applied with psql.
+#
+# Third-party actions are pinned to full commit SHAs; the comment is the
+# release tag the SHA was resolved from.
+
+jobs:
+  pipeline:
+    name: pipeline (pytest + DagBag)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: cpbl
+          POSTGRES_PASSWORD: cpbl
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U cpbl -d postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      PGPASSWORD: cpbl
+      TEST_DATABASE_URL: postgresql://cpbl:cpbl@localhost:5432/cpbl_test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Create databases
+        run: psql -h localhost -U cpbl -d postgres -v ON_ERROR_STOP=1 -f docker/postgres-init.sql
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.8.18"
+          python-version: "3.12"
+
+      - name: Install dependencies (with the airflow group for the DagBag test)
+        working-directory: pipeline
+        run: uv sync --locked --group airflow
+
+      # Slow tests (golden comparison, needs a fully loaded dev database) are
+      # excluded by addopts in pyproject.toml. tests/test_dag.py imports the
+      # DAG through Airflow's DagBag.
+      - name: pytest
+        working-directory: pipeline
+        run: uv run --locked --group airflow pytest
+
+  api:
+    name: api (typecheck + vitest)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: cpbl
+          POSTGRES_PASSWORD: cpbl
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U cpbl -d postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      PGPASSWORD: cpbl
+      TEST_DATABASE_URL: postgresql://cpbl:cpbl@localhost:5432/cpbl_test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Create databases
+        run: psql -h localhost -U cpbl -d postgres -v ON_ERROR_STOP=1 -f docker/postgres-init.sql
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24.19.0"
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+
+      # --ignore-scripts: no dependency gets to run install hooks (same as the Dockerfile).
+      - name: Install dependencies
+        working-directory: api
+        run: npm ci --ignore-scripts
+
+      - name: Typecheck
+        working-directory: api
+        run: npm run typecheck
+
+      - name: vitest
+        working-directory: api
+        run: npm test
