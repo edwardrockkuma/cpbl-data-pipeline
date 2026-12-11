@@ -1,0 +1,50 @@
+[
+  {
+    "tag_name": "v0.1.1-2026",
+    "published_at": "2026-04-01T10:00:00Z",
+    "assets": [
+      {
+        "name": "CPBL-2026-G1-G30-OpenData.zip",
+        "browser_download_url": "https://example.invalid/v0.1.1-2026/CPBL-2026-G1-G30-OpenData.zip",
+        "size": 120000,
+        "updated_at": "2026-04-01T10:05:00Z"
+      },
+      {
+        "name": "CPBL-2025-Challenge-OpenData.zip",
+        "browser_download_url": "https://example.invalid/v0.1.1-2026/CPBL-2025-Challenge-OpenData.zip",
+        "size": 45000,
+        "updated_at": "2026-04-01T10:06:00Z"
+      }
+    ]
+  },
+  {
+    "tag_name": "v0.1.1-2023",
+    "published_at": "2023-11-15T08:00:00Z",
+    "assets": [
+      {
+        "name": "CPBL-2023-G1-G300-OpenData.zip",
+        "browser_download_url": "https://example.invalid/v0.1.1-2023/CPBL-2023-G1-G300-OpenData.zip",
+        "size": 300000,
+        "updated_at": "2023-11-15T08:01:00Z"
+      },
+      {
+        "name": "CPBL-2023-OpenData.rar",
+        "browser_download_url": "https://example.invalid/v0.1.1-2023/CPBL-2023-OpenData.rar",
+        "size": 250000,
+        "updated_at": "2023-11-15T08:02:00Z"
+      }
+    ]
+  },
+  {
+    "tag_name": "v0.1.0-2023",
+    "published_at": "2023-06-01T12:00:00Z",
+    "assets": [
+      {
+        "name": "CPBL-2023-G1-G150-OpenData.zip",
+        "browser_download_url": "https://example.invalid/v0.1.0-2023/CPBL-2023-G1-G150-OpenData.zip",
+        "size": 150000,
+        "updated_at": "2023-06-01T12:05:00Z"
+      }
+    ]
+  }
+]

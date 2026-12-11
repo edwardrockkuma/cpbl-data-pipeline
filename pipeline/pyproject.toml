@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "ETL pipeline for CPBL data from Rebas Open Data"
 requires-python = ">=3.12"
 dependencies = [
+    "httpx",
     "psycopg[binary]>=3.2",
 ]
 
