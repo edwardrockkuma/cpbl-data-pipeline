@@ -17,11 +17,17 @@ import { ATTRIBUTION } from "./attribution.js";
 const SCHEMA_MISSING_SQLSTATES = new Set(["42P01", "3F000"]);
 
 function isSchemaMissing(err: unknown): boolean {
-  const code = (err as { code?: unknown }).code;
-  return typeof code === "string" && SCHEMA_MISSING_SQLSTATES.has(code);
+  if (typeof err !== "object" || err === null || !("code" in err)) return false;
+  return typeof err.code === "string" && SCHEMA_MISSING_SQLSTATES.has(err.code);
 }
 
-export type AppDeps = { db: Kysely<Database> };
+// The own entries of a validated query or params object; none for anything
+// else. Typed unknown rather than the any Object.entries gives.
+function entriesOf(value: unknown): [string, unknown][] {
+  return typeof value === "object" && value !== null ? Object.entries(value) : [];
+}
+
+export type AppDeps ={ db: Kysely<Database> };
 export type AppOptions = { logger?: boolean };
 
 // Builds the app without listening, so tests drive it with app.inject().
@@ -49,7 +55,7 @@ export function buildApp(deps: AppDeps, opts: AppOptions = {}): FastifyInstance 
       ["querystring", request.query],
       ["params", request.params],
     ] as const) {
-      for (const [key, value] of Object.entries((values ?? {}) as Record<string, unknown>)) {
+      for (const [key, value] of entriesOf(values)) {
         if (typeof value === "number" && !Number.isFinite(value)) {
           throw httpError(400, "BAD_REQUEST", `${part}/${key} must be a finite number`);
         }

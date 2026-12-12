@@ -163,10 +163,20 @@ const gameDetailSchema = objectSchema({
 // out of the query; the capture groups are parsed by parseGameId.
 const GAME_ID_PATTERN = `^(\\d{4})-(${KINDS.join("|")})-(\\d{1,4})$`;
 
+const GAME_ID_REGEX = new RegExp(GAME_ID_PATTERN);
+
+function isKind(value: string): value is Kind {
+  return KINDS.some((kind) => kind === value);
+}
+
 function parseGameId(gameId: string): { season: number; kind: Kind; seq: number } {
-  // The schema already enforced the pattern, so the match cannot fail.
-  const [, season, kind, seq] = new RegExp(GAME_ID_PATTERN).exec(gameId)!;
-  return { season: Number(season), kind: kind as Kind, seq: Number(seq) };
+  const [, season, kind, seq] = GAME_ID_REGEX.exec(gameId) ?? [];
+  if (season === undefined || kind === undefined || seq === undefined || !isKind(kind)) {
+    // The params schema enforces GAME_ID_PATTERN, so reaching this means the
+    // schema and this parser have drifted apart: a bug, hence a 500.
+    throw new Error(`gameId ${gameId} passed the params schema but does not parse`);
+  }
+  return { season: Number(season), kind, seq: Number(seq) };
 }
 
 type ListQuery = { date?: string; season?: number; kind?: Kind };
@@ -227,12 +237,14 @@ export const gamesRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db }) =
         ])
         .orderBy("g.date", (ob) => ob.asc().nullsLast())
         .orderBy("g.seq");
-      query =
-        date !== undefined
-          ? // date is a timestamp in local time, so its date part is the local
-            // day; the parameter is bound, never interpolated.
-            query.where((eb) => eb(eb.cast("g.date", "date"), "=", date))
-          : query.where("g.season", "=", season!).where("g.kind", "=", kind ?? "regular");
+      // Exactly one of date and season is set (checked above).
+      if (season !== undefined) {
+        query = query.where("g.season", "=", season).where("g.kind", "=", kind ?? "regular");
+      } else if (date !== undefined) {
+        // date is a timestamp in local time, so its date part is the local
+        // day; the parameter is bound, never interpolated.
+        query = query.where((eb) => eb(eb.cast("g.date", "date"), "=", date));
+      }
       const rows = await query.execute();
       return ok(
         rows.map((g) => ({
