@@ -98,10 +98,12 @@ export function buildApp(deps: AppDeps, opts: AppOptions = {}): FastifyInstance 
     return reply.code(500).send(errorBody("INTERNAL_ERROR", "Internal server error"));
   });
 
+  // Names the path only: the query string can carry values the caller did
+  // not mean to have echoed back (tokens, personal data).
   app.setNotFoundHandler((request, reply) => {
-    reply
-      .code(404)
-      .send(errorBody("NOT_FOUND", `Route ${request.method} ${request.url} not found`));
+    const queryStart = request.url.indexOf("?");
+    const path = queryStart === -1 ? request.url : request.url.slice(0, queryStart);
+    reply.code(404).send(errorBody("NOT_FOUND", `Route ${request.method} ${path} not found`));
   });
 
   // Swagger must be registered before the routes: it collects their schemas

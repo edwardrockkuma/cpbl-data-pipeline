@@ -55,6 +55,14 @@ describe("app", () => {
     });
   });
 
+  it("unknown route names the path only, not the query string", async () => {
+    const res = await app.inject({ method: "GET", url: "/no-such-route?token=abc" });
+    expect(res.statusCode).toBe(404);
+    expect(res.json()).toEqual({
+      error: { code: "NOT_FOUND", message: "Route GET /no-such-route not found" },
+    });
+  });
+
   it("a database failure returns a 500 error shape without leaking details", async () => {
     // Nothing listens on port 1, so the first query fails to connect.
     const brokenDb = createDb("postgresql://cpbl:cpbl@127.0.0.1:1/cpbl");
