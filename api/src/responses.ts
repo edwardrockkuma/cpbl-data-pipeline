@@ -17,14 +17,17 @@ export function errorBody(code: string, message: string): ErrorBody {
 // An error a route raises on purpose (unknown season, missing player). The
 // shared error handler sends its code and message as they are; everything
 // else gets a code derived from the status (see errorCodeForStatus).
+// Fields are declared explicitly rather than as constructor parameter
+// properties: those are not erasable syntax (tsconfig erasableSyntaxOnly).
 export class HttpError extends Error {
-  constructor(
-    readonly statusCode: number,
-    readonly code: string,
-    message: string,
-  ) {
+  readonly statusCode: number;
+  readonly code: string;
+
+  constructor(statusCode: number, code: string, message: string) {
     super(message);
     this.name = "HttpError";
+    this.statusCode = statusCode;
+    this.code = code;
   }
 }
 
