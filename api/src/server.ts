@@ -2,19 +2,17 @@
 import { buildApp } from "./app.js";
 import { loadConfig } from "./config.js";
 import { createDb } from "./db.js";
+import { shutdown } from "./shutdown.js";
 
 const config = loadConfig(process.env);
 const db = createDb(config.databaseUrl);
 const app = buildApp({ db }, { logger: true });
 
-// Cloud Run and `docker stop` send SIGTERM: stop accepting requests, let
-// in-flight ones finish, then close the pool.
+// Cloud Run and `docker stop` send SIGTERM. shutdown() never rejects: it
+// logs a failed close and returns 1, so the exit code says what happened.
 for (const signal of ["SIGTERM", "SIGINT"] as const) {
   process.once(signal, () => {
-    void app
-      .close()
-      .then(() => db.destroy())
-      .finally(() => process.exit(0));
+    void shutdown(app, db, app.log).then((code) => process.exit(code));
   });
 }
 
