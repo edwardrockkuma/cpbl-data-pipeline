@@ -7,7 +7,8 @@
 // the response schema and silently drops properties it does not list.
 
 const rate = { type: ["number", "null"] } as const;
-const count = { type: "integer", minimum: 0 } as const;
+// A non-negative count; games.ts uses it for box score rows too.
+export const count = { type: "integer", minimum: 0 } as const;
 
 // Select list for stats.batting_season aliased as "b".
 export const battingSelect = [

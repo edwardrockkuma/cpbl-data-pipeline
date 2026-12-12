@@ -5,11 +5,6 @@ import { assertSeasonExists, qualifiedThresholds } from "../lookups.js";
 import { kindParam, limitParam, orderParam, seasonParam, type Kind } from "../params.js";
 import { envelope, errorResponses, ok } from "../responses.js";
 import { minOutsFromInnings, minPlateAppearances } from "../thresholds.js";
-
-// Upper bound for minPA / minIP. No season comes near it (a full CPBL
-// regular season is about 120 team games, 372 PA to qualify); it keeps
-// Infinity and 1e309 out, which would otherwise reach the query.
-const MAX_THRESHOLD = 10000;
 import {
   battingSelect,
   battingStatsProperties,
@@ -17,6 +12,11 @@ import {
   pitchingSelect,
   pitchingStatsProperties,
 } from "../stat-columns.js";
+
+// Upper bound for minPA / minIP. No season comes near it (a full CPBL
+// regular season is about 120 team games, 372 PA to qualify); it keeps
+// Infinity and 1e309 out, which would otherwise reach the query.
+const MAX_THRESHOLD = 10000;
 
 // sort values (the public names) -> columns. Only keys of these objects pass
 // the querystring enum, and the column comes from here, never from the

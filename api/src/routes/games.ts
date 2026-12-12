@@ -4,7 +4,7 @@ import type { Database } from "../db.js";
 import { assertSeasonExists } from "../lookups.js";
 import { KINDS, kindParam, kindSchema, seasonParam, type Kind } from "../params.js";
 import { envelope, errorResponses, httpError, ok } from "../responses.js";
-import { objectSchema } from "../stat-columns.js";
+import { count, objectSchema } from "../stat-columns.js";
 import { zoneOf } from "../zones.js";
 
 type Db = Kysely<Database>;
@@ -56,7 +56,6 @@ const gameSummarySchema = objectSchema({
 const nullableInt = { type: ["integer", "null"] } as const;
 const nullableNumber = { type: ["number", "null"] } as const;
 const nullableString = { type: ["string", "null"] } as const;
-const count = { type: "integer", minimum: 0 } as const;
 
 const battingRowSchema = objectSchema({
   orderNo: { ...nullableInt, description: "Batting order slot" },
