@@ -2,6 +2,7 @@
 
 import type { Kysely } from "kysely";
 import type { Database } from "./db.js";
+import type { Kind } from "./params.js";
 import { httpError } from "./responses.js";
 
 // Throws 400 UNKNOWN_SEASON unless core.game has at least one game of this
@@ -26,7 +27,7 @@ export type Thresholds = { minPA: number; minIP: number };
 export async function qualifiedThresholds(
   db: Kysely<Database>,
   season: number,
-  kind: string,
+  kind: Kind,
 ): Promise<Thresholds> {
   const row = await db
     .selectFrom("stats.qualified")

@@ -2,7 +2,7 @@ import type { FastifyPluginAsync } from "fastify";
 import type { Kysely } from "kysely";
 import type { Database } from "../db.js";
 import { assertSeasonExists } from "../lookups.js";
-import { kindParam, seasonParam, type Kind } from "../params.js";
+import { KINDS, kindParam, kindSchema, seasonParam, type Kind } from "../params.js";
 import { envelope, errorResponses, httpError, ok } from "../responses.js";
 import { objectSchema } from "../stat-columns.js";
 import { zoneOf } from "../zones.js";
@@ -45,7 +45,7 @@ const teamSummarySchema = objectSchema({
 const gameSummarySchema = objectSchema({
   gameId: gameIdSchema,
   season: { type: "integer" },
-  kind: { type: "string", enum: ["regular", "challenge", "taiwan_series"] },
+  kind: kindSchema,
   seq: { type: "integer", description: "Game number within the season and kind" },
   date: dateTimeSchema,
   stadium: { type: ["string", "null"] },
@@ -161,7 +161,7 @@ const gameDetailSchema = objectSchema({
 
 // The game's natural key in one path segment. The pattern keeps anything else
 // out of the query; the capture groups are parsed by parseGameId.
-const GAME_ID_PATTERN = "^(\\d{4})-(regular|challenge|taiwan_series)-(\\d{1,4})$";
+const GAME_ID_PATTERN = `^(\\d{4})-(${KINDS.join("|")})-(\\d{1,4})$`;
 
 function parseGameId(gameId: string): { season: number; kind: Kind; seq: number } {
   // The schema already enforced the pattern, so the match cannot fail.

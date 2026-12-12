@@ -2,7 +2,7 @@ import type { FastifyPluginAsync } from "fastify";
 import type { Kysely } from "kysely";
 import type { Database } from "../db.js";
 import { assertSeasonExists } from "../lookups.js";
-import { kindParam, seasonParam, type Kind } from "../params.js";
+import { kindParam, kindSchema, seasonParam, type Kind } from "../params.js";
 import { envelope, errorResponses, httpError, ok } from "../responses.js";
 import {
   battingSelect,
@@ -74,7 +74,7 @@ const playerSchema = objectSchema({
       "Season of the stats below: the requested one, or the player's latest season with stats " +
       "of this kind; null if they have none",
   },
-  kind: { type: "string", enum: ["regular", "challenge", "taiwan_series"] },
+  kind: kindSchema,
   batting: {
     anyOf: [
       objectSchema(battingStatsProperties),

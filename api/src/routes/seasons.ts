@@ -1,6 +1,7 @@
 import type { FastifyPluginAsync } from "fastify";
 import { sql, type Kysely } from "kysely";
 import type { Database } from "../db.js";
+import { kindSchema } from "../params.js";
 import { envelope, errorResponses, ok, type Envelope } from "../responses.js";
 
 export type SeasonSummary = {
@@ -18,7 +19,7 @@ const seasonSummarySchema = {
   additionalProperties: false,
   properties: {
     season: { type: "integer", examples: [2026] },
-    kind: { type: "string", enum: ["regular", "challenge", "taiwan_series"] },
+    kind: kindSchema,
     games: { type: "integer", minimum: 0 },
     sourceRelease: { type: ["string", "null"], examples: ["v0.1.1-2026"] },
   },
