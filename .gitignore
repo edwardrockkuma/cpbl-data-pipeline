@@ -19,3 +19,7 @@ __pycache__/
 # Node
 node_modules/
 api/dist/
+
+private/
+.env
+.playwright-cli/

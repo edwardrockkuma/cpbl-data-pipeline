@@ -1,5 +1,13 @@
 .PHONY: up db-up test-py test-api golden
 
+# Optional local overrides (see .env.example). make reads .env and exports
+# every variable to the commands below, so uv/pytest and npm/vitest see them in
+# os.environ / process.env; docker compose reads the same file on its own.
+# Missing .env is fine: every variable has a default. Keep lines as plain
+# KEY=value (no quotes, no spaces around =) so both make and compose parse them.
+-include .env
+export
+
 # Whole local stack: postgres, Airflow (UI 127.0.0.1:8091) and the API
 # (127.0.0.1:8090). Builds the airflow and api images when needed.
 up:
