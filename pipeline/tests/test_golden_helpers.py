@@ -1,8 +1,5 @@
 """Fast tests for cpbl_pipeline.golden: the helpers behind the golden-value
 script (scripts/fetch_golden.py) and the slow comparison in test_golden.py.
-
-The HTML below is a hand-trimmed copy of the official recordall table's
-markup (two columns, two players), not a downloaded page.
 """
 
 from __future__ import annotations
@@ -12,53 +9,42 @@ import pytest
 from cpbl_pipeline.golden import (
     PITCHER_COLUMNS,
     Candidate,
+    RawRecordRow,
+    assemble_record_rows,
     match_players,
-    parse_record_table,
     round_half_up,
     to_golden,
 )
 
-RECORD_TABLE_HTML = """
-<div class="RecordTable"><table><tbody>
-<tr>
-  <th class="sticky"><div class="sticky_wrap nowrap">
-    <div class="rank">排名</div><div class="player-w-logo">球員</div></div></th>
-  <th class="num sort desc" title="打擊率=安打/打數" data-sortby="01">
-      打擊率
-      <span class="sort_type"></span></th>
-  <th class="num sort " data-sortby="16">（故四）<span class="sort_type"></span></th>
-</tr>
-<tr>
-  <td class="sticky"><div class="sticky_wrap nowrap"><div class="rank">1</div>
-    <div class="player-w-logo">
-      <span class="team_logo"><a href="/team?TeamNo=ADD011" title="統一7-ELEVEn獅">統一7-ELEVEn獅</a></span>
-      <span class="name"><a href="/team/person?acnt=1">陳傑憲</a></span>
-    </div></div></td>
-  <td class="num">0.322</td>
-  <td class="num">（4）</td>
-</tr>
-<tr>
-  <td class="sticky"><div class="sticky_wrap nowrap"><div class="rank">2</div>
-    <div class="player-w-logo">
-      <span class="team_logo"><a href="/team?TeamNo=AAA011" title="味全龍">味全龍</a></span>
-      <span class="name"><a href="/team/person?acnt=2">▲某球員</a></span>
-    </div></div></td>
-  <td class="num">
-      0.300
-  </td>
-  <td class="num">（0）</td>
-</tr>
-</tbody></table></div>
-"""
 
-
-def test_parse_record_table_reads_team_name_and_cells_by_header():
-    rows = parse_record_table(RECORD_TABLE_HTML)
-    assert rows == [
-        {"team": "統一7-ELEVEn獅", "name": "陳傑憲", "打擊率": "0.322", "（故四）": "（4）"},
-        # The non-active marker ▲ is page decoration, not part of the name.
-        {"team": "味全龍", "name": "某球員", "打擊率": "0.300", "（故四）": "（0）"},
+def test_assemble_record_rows_keys_cells_by_header_with_whitespace_normalized():
+    # Text as the browser hands it over: header labels and cells still carry
+    # the page's indentation and line breaks.
+    headers = ["\n      打擊率\n      ", "（故四）"]
+    rows = [
+        RawRecordRow(team=" 統一7-ELEVEn獅 ", name="陳傑憲", cells=["0.322", "（4）"]),
+        RawRecordRow(team="味全龍", name="\n  林某某 ", cells=["\n      0.300\n  ", "（0）"]),
     ]
+    assert assemble_record_rows(headers, rows) == [
+        {"team": "統一7-ELEVEn獅", "name": "陳傑憲", "打擊率": "0.322", "（故四）": "（4）"},
+        {"team": "味全龍", "name": "林某某", "打擊率": "0.300", "（故四）": "（0）"},
+    ]
+
+
+def test_assemble_record_rows_drops_the_non_active_marker_from_the_name():
+    # ▲ marks a non-active player; it is page decoration, not part of the name.
+    rows = [RawRecordRow(team="味全龍", name="▲ 某球員", cells=["0.300"])]
+    assert assemble_record_rows(["打擊率"], rows) == [
+        {"team": "味全龍", "name": "某球員", "打擊率": "0.300"},
+    ]
+
+
+def test_assemble_record_rows_rejects_a_row_whose_cells_do_not_match_the_header():
+    # A redesign that adds or drops a column must stop the script, not shift
+    # every later value under the wrong label.
+    rows = [RawRecordRow(team="味全龍", name="某球員", cells=["0.300"])]
+    with pytest.raises(ValueError, match="某球員 has 1 cells, header has 2"):
+        assemble_record_rows(["打擊率", "（故四）"], rows)
 
 
 def test_to_golden_converts_official_cells_and_keeps_displayed_decimals():

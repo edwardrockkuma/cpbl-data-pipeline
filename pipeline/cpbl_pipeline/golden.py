@@ -10,90 +10,51 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP, Decimal
-from html.parser import HTMLParser
 
 # Page decoration in front of a player's name: ▲ marks a non-active player.
 _NAME_MARKERS = "▲"
 
 
-class _RecordTableParser(HTMLParser):
-    """Collects the header labels and the rows of div.RecordTable's table.
+@dataclass(frozen=True)
+class RawRecordRow:
+    """One row of the official record table, as read from the page's DOM.
 
-    Each data row starts with a "sticky" cell holding the team (the logo
-    link's title) and the player name (span.name); every other cell is a
-    stat in header order.
+    team is the logo link's title, name the span.name text, cells every
+    non-sticky cell in column order. Text is as the browser returns it.
     """
 
-    def __init__(self) -> None:
-        super().__init__(convert_charrefs=True)
-        self.headers: list[str] = []
-        self.rows: list[dict[str, str]] = []
-        self._in_table = False
-        self._cell: list[str] | None = None  # text of the open th / td
-        self._cell_is_sticky = False
-        self._in_name = False
-        self._row_cells: list[str] = []
-        self._row: dict[str, str] = {}
-
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        a = dict(attrs)
-        classes = (a.get("class") or "").split()
-        if tag == "div" and "RecordTable" in classes:
-            self._in_table = True
-        if not self._in_table:
-            return
-        if tag == "tr":
-            self._row, self._row_cells = {}, []
-        elif tag in ("th", "td"):
-            self._cell = []
-            self._cell_is_sticky = "sticky" in classes
-        elif tag == "a" and a.get("title") and self._cell_is_sticky:
-            self._row["team"] = a["title"].strip()
-        elif tag == "span" and "name" in classes:
-            self._in_name = True
-            self._row["name"] = ""
-
-    def handle_endtag(self, tag: str) -> None:
-        if not self._in_table:
-            return
-        if tag == "table":
-            self._in_table = False
-        elif tag == "span" and self._in_name:
-            self._in_name = False
-        elif tag in ("th", "td") and self._cell is not None:
-            text = " ".join("".join(self._cell).split())
-            if tag == "th" and not self._cell_is_sticky:
-                self.headers.append(text)
-            elif tag == "td" and not self._cell_is_sticky:
-                self._row_cells.append(text)
-            self._cell = None
-            self._cell_is_sticky = False
-        elif tag == "tr" and "name" in self._row:
-            self._row["name"] = self._row["name"].strip().lstrip(_NAME_MARKERS).strip()
-            if len(self._row_cells) != len(self.headers):
-                raise ValueError(
-                    f"row for {self._row['name']} has {len(self._row_cells)} cells,"
-                    f" header has {len(self.headers)}"
-                )
-            self._row.update(zip(self.headers, self._row_cells))
-            self.rows.append(self._row)
-
-    def handle_data(self, data: str) -> None:
-        if self._cell is not None:
-            self._cell.append(data)
-        if self._in_name:
-            self._row["name"] += data
+    team: str
+    name: str
+    cells: list[str]
 
 
-def parse_record_table(html: str) -> list[dict[str, str]]:
+def _squash(text: str) -> str:
+    return " ".join(text.split())
+
+
+def assemble_record_rows(
+    headers: list[str], rows: list[RawRecordRow]
+) -> list[dict[str, str]]:
     """Rows of the official record table: {"team", "name", <header>: <cell text>}.
 
-    Cell text is whitespace-normalized but otherwise as displayed.
+    Pure: scripts/fetch_golden.py reads the raw text with Playwright, this
+    turns it into records, so the logic is tested without a browser.
     """
-    parser = _RecordTableParser()
-    parser.feed(html)
-    parser.close()
-    return parser.rows
+    labels = [_squash(h) for h in headers]
+    records = []
+    for row in rows:
+        name = _squash(row.name).lstrip(_NAME_MARKERS).strip()
+        if len(row.cells) != len(labels):
+            # zip() alone would silently drop the extra cells; a redesign
+            # that adds or removes a column must stop the script instead.
+            raise ValueError(
+                f"row for {name} has {len(row.cells)} cells, header has {len(labels)}"
+            )
+        records.append(
+            {"team": _squash(row.team), "name": name}
+            | dict(zip(labels, (_squash(c) for c in row.cells), strict=True))
+        )
+    return records
 
 
 # Official column label -> (golden key, kind). Kinds: "int" a count, "paren"

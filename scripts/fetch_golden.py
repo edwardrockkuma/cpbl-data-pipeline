@@ -47,12 +47,32 @@ from playwright.sync_api import Page, sync_playwright
 from cpbl_pipeline.golden import (
     BATTER_COLUMNS,
     PITCHER_COLUMNS,
-    parse_record_table,
+    RawRecordRow,
+    assemble_record_rows,
     to_golden,
 )
 
 URL = "https://www.cpbl.com.tw/stats/recordall"
 PAUSE_S = 3
+
+# Runs in the page and returns raw text only; cpbl_pipeline.golden turns it
+# into records, so that part is unit-tested without a browser. textContent
+# (not innerText) keeps the text independent of CSS, as the page source has it.
+# Data rows are the ones with a span.name; the header row has none.
+_READ_TABLE_JS = """() => {
+  const table = document.querySelector("div.RecordTable table");
+  if (!table) return null;
+  return {
+    headers: [...table.querySelectorAll("th:not(.sticky)")].map(th => th.textContent),
+    rows: [...table.querySelectorAll("tr")]
+      .filter(tr => tr.querySelector("span.name"))
+      .map(tr => ({
+        team: tr.querySelector("td.sticky a[title]")?.getAttribute("title") ?? "",
+        name: tr.querySelector("span.name").textContent,
+        cells: [...tr.querySelectorAll("td:not(.sticky)")].map(td => td.textContent),
+      })),
+  };
+}"""
 
 
 class Blocked(RuntimeError):
@@ -61,6 +81,15 @@ class Blocked(RuntimeError):
 
 def _pause() -> None:
     time.sleep(PAUSE_S)
+
+
+def _read_table(page: Page) -> list[dict[str, str]]:
+    """The record table currently on the page, one dict per player."""
+    table = page.evaluate(_READ_TABLE_JS)
+    if table is None:
+        raise Blocked("no div.RecordTable table on the page")
+    rows = [RawRecordRow(**row) for row in table["rows"]]
+    return assemble_record_rows(table["headers"], rows)
 
 
 def _query(page: Page, position: str, title: str) -> list[dict[str, str]]:
@@ -82,13 +111,13 @@ def _query(page: Page, position: str, title: str) -> list[dict[str, str]]:
     if heading != title:
         raise Blocked(f"expected the {title} table, page shows {heading!r}")
 
-    rows = parse_record_table(page.content())
+    rows = _read_table(page)
     # Further pages, if any, through the page's own 下一頁 link.
     while page.is_visible("#Pagination a.next"):
         page.click("#Pagination a.next")
         page.wait_for_load_state("networkidle")
         _pause()
-        rows += parse_record_table(page.content())
+        rows += _read_table(page)
 
     setting = page.query_selector("#Pagination .setting")
     if setting is not None:
