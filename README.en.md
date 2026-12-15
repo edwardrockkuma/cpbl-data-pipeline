@@ -7,7 +7,7 @@ Airflow loads the public pitch-by-pitch data of the Chinese Professional Basebal
 ## Highlights
 
 - **Rerunnable and incremental**: each upstream asset is recorded with its SHA-256 and the time its load completed. The DAG runs daily and, when there is no new data, stops right after the comparison (about 2 seconds). Each game is one transaction, so a failed run leaves no half-written data behind
-- **Weights derived from CPBL data**: a run expectancy matrix built from the plate-appearance log yields each season's wOBA weights and FIP constant, instead of borrowing MLB numbers
+- **Weights derived from the plate-appearance log**: a run expectancy matrix yields each season's wOBA weights and FIP constant. The 2026 FIP constant is 2.869, 0.2–0.3 below the MLB value (3.1–3.2) that is often reused as is; copying it would push every pitcher's FIP too high
 - **Validated against the official CPBL figures**: 23 qualified batters and 13 qualified pitchers compared metric by metric; every mismatch is recorded with its cause, never fitted away
 - **Dirty data is recorded, not fatal**: the upstream data is recorded by hand; disagreeing totals, undocumented codes and garbled velocities go to a data-quality table and the game is still loaded. Full load: 1,417 games, 0 rejected
 - **Read-only API**: one JSON Schema drives request validation, response serialisation and the OpenAPI document; every table type is declared read-only, so write queries do not compile
@@ -80,7 +80,7 @@ flowchart LR
 
 ## How the advanced stats are computed
 
-The wOBA weights and the FIP constant are derived every season from that season's CPBL plate-appearance data instead of using MLB or FanGraphs numbers, because the two leagues have different run environments (code in `pipeline/cpbl_pipeline/stats/run_values.py`):
+The wOBA weights and the FIP constant are derived every season from that season's CPBL plate-appearance data because the run environment differs between leagues and between seasons (code in `pipeline/cpbl_pipeline/stats/run_values.py`):
 
 1. **Run expectancy matrix (RE)**: for each "outs × bases" state, how many more runs the half-inning scores on average. Home half-innings from the 9th on are left out, because a walk-off ends the half-inning early
 2. **Run value of each plate appearance**: RE of the state after − RE of the state before + runs scored on the play
