@@ -2,7 +2,7 @@
 
 # cpbl-data-pipeline: CPBL pitch-by-pitch data pipeline and advanced stats API
 
-Airflow loads the public pitch-by-pitch data of the Chinese Professional Baseball League (CPBL), 2023–2026, into PostgreSQL, derives the wOBA weights and the FIP constant from the CPBL's own league environment, and a read-only Fastify API serves leaderboards, players, games and data-quality queries.
+Airflow loads the public pitch-by-pitch data of the Chinese Professional Baseball League (CPBL), 2023–2026, into PostgreSQL, derives the wOBA weights and the FIP constant from the CPBL's own league environment, and a read-only Fastify API serves leaderboards, players, games and data-quality queries. The API ships with Swagger UI and an OpenAPI spec, so it can be tried out in the browser and a frontend can generate its types from the spec.
 
 ## Highlights
 
@@ -10,7 +10,7 @@ Airflow loads the public pitch-by-pitch data of the Chinese Professional Basebal
 - **Weights derived from the plate-appearance log**: a run expectancy matrix yields each season's wOBA weights and FIP constant. The 2026 FIP constant is 2.869, 0.2–0.3 below the MLB value (3.1–3.2) that is often reused as is; copying it would push every pitcher's FIP too high
 - **Validated against the official CPBL figures**: 23 qualified batters and 13 qualified pitchers compared metric by metric; every mismatch is recorded with its cause, never fitted away
 - **Dirty data is recorded, not fatal**: the upstream data is recorded by hand; disagreeing totals, undocumented codes and garbled velocities go to a data-quality table and the game is still loaded. Full load: 1,417 games, 0 rejected
-- **Read-only API**: one JSON Schema drives request validation, response serialisation and the OpenAPI document; every table type is declared read-only, so write queries do not compile
+- **Read-only API with Swagger UI**: one JSON Schema drives request validation, response serialisation and the OpenAPI document; every table type is declared read-only, so write queries do not compile
 - **Tests and CI**: every formula has a unit test whose answer can be worked out by hand; pytest and vitest run on GitHub Actions, each with its own PostgreSQL service container
 
 ```bash
@@ -180,7 +180,7 @@ cd pipeline && uv run pytest -m slow tests/test_golden.py -v
 
 ## API endpoints
 
-Full parameters and response formats are at `http://localhost:8090/docs`.
+Interactive documentation (Swagger UI) is at `http://localhost:8090/docs`, where every endpoint can be tried out. The machine-readable OpenAPI spec is at `/docs/json`: a frontend can generate its types from it with a tool such as openapi-typescript, and AI coding agents can read it directly. The spec, request validation and response serialisation share one JSON Schema, so the documentation cannot drift from the actual behaviour.
 
 | Endpoint | Purpose |
 |---|---|

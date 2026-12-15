@@ -2,7 +2,7 @@
 
 # cpbl-data-pipeline：中職逐球資料管線與進階數據 API
 
-用 Airflow 把中華職棒 2023–2026 的公開逐球資料載進 PostgreSQL，以中職自己的聯盟環境推導 wOBA 權重與 FIP 常數，再由唯讀的 Fastify API 提供排行榜、球員、比賽與資料品質查詢。
+用 Airflow 把中華職棒 2023–2026 的公開逐球資料載進 PostgreSQL，以中職自己的聯盟環境推導 wOBA 權重與 FIP 常數，再由唯讀的 Fastify API 提供排行榜、球員、比賽與資料品質查詢。API 附 Swagger UI 與 OpenAPI 規格，可以直接在瀏覽器試打，前端也能從規格產生型別。
 
 ## 重點
 
@@ -10,7 +10,7 @@
 - **權重從逐打席資料推導**：建得分期望值矩陣，每季推出 wOBA 權重與 FIP 常數。2026 年的 FIP 常數是 2.869，比常被直接套用的 MLB 值（3.1–3.2）低 0.2–0.3，照抄會讓每位投手的 FIP 都偏高
 - **對照中職官方數字驗證**：23 位達規定打者、13 位達規定投手逐項比對，對不上的逐筆記錄原因，不調參數去湊
 - **髒資料記錄並繼續**：上游是人工記錄，數字對不上、文件外的代碼、亂碼球速都寫進資料品質表，比賽照常載入。全量 1,417 場、拒收 0 場
-- **唯讀 API**：同一份 JSON Schema 做請求驗證、回應序列化與 OpenAPI 文件；資料表型別全部宣告成唯讀，寫入語法編譯不過
+- **唯讀 API，附 Swagger UI**：同一份 JSON Schema 做請求驗證、回應序列化與 OpenAPI 文件；資料表型別全部宣告成唯讀，寫入語法編譯不過
 - **測試與 CI**：公式都有手算得出答案的單元測試；pytest 與 vitest 在 GitHub Actions 上各自用一個 PostgreSQL service container 跑
 
 ```bash
@@ -180,7 +180,7 @@ cd pipeline && uv run pytest -m slow tests/test_golden.py -v
 
 ## API 端點
 
-完整參數與回應格式見 `http://localhost:8090/docs`。
+互動式文件（Swagger UI）在 `http://localhost:8090/docs`，可以直接試打。機器可讀的 OpenAPI 規格在 `/docs/json`：前端可以用 openapi-typescript 之類的工具產生型別，AI coding agent 也能直接讀。規格、請求驗證、回應序列化共用同一份 JSON Schema，文件不會跟實際行為脫節。
 
 | 端點 | 用途 |
 |---|---|
