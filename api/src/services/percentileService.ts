@@ -1,4 +1,5 @@
 import type { Kind } from "../params.js";
+import { playerNotFoundError, unknownSeasonError } from "../responses.js";
 import { minOutsFromInnings, minPlateAppearances } from "../thresholds.js";
 
 export const BATTING_METRICS = [
@@ -74,10 +75,6 @@ export type PlayerPercentiles = {
   pitching: Section<PitchingMetric> | null;
   method: string;
 };
-export type PercentileResult =
-  | { status: "ok"; data: PlayerPercentiles }
-  | { status: "unknown_player" }
-  | { status: "unknown_season" };
 
 /**
  * Percentile rank of value in pool: floor(100 x (worse + 0.5 x ties) / n),
@@ -121,7 +118,7 @@ function rankSection<M extends string, L extends Record<M, number | null>>(
   pool: readonly L[],
   qualified: boolean,
 ): Section<M> {
-  const metrics = {} as Record<M, MetricRank>;
+  const metrics = {} as Record<M, MetricRank>; // complete once the loop has visited every name in metricNames
   for (const m of metricNames) {
     metrics[m] = {
       value: line[m],
@@ -147,11 +144,10 @@ export function percentileService(deps: { stats: StatsRepository }) {
       playerId: string,
       season: number,
       kind: Kind,
-    ): Promise<PercentileResult> {
-      if (!(await stats.seasonExists(season)))
-        return { status: "unknown_season" };
+    ): Promise<PlayerPercentiles> {
+      if (!(await stats.seasonExists(season))) throw unknownSeasonError(season);
       const name = await stats.playerName(playerId);
-      if (name === null) return { status: "unknown_player" };
+      if (name === null) throw playerNotFoundError(playerId);
 
       const { minPA, minIP } = await stats.thresholds(season, kind);
       const minPa = minPlateAppearances(minPA);
@@ -181,16 +177,13 @@ export function percentileService(deps: { stats: StatsRepository }) {
         : null;
 
       return {
-        status: "ok",
-        data: {
-          playerId,
-          name,
-          season,
-          kind,
-          batting,
-          pitching,
-          method: METHOD,
-        },
+        playerId,
+        name,
+        season,
+        kind,
+        batting,
+        pitching,
+        method: METHOD,
       };
     },
   };

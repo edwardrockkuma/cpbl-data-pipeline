@@ -35,6 +35,16 @@ export function httpError(statusCode: number, code: string, message: string): Ht
   return new HttpError(statusCode, code, message);
 }
 
+/** 404 NOT_FOUND for a player id that core.player does not have. */
+export function playerNotFoundError(playerId: string): HttpError {
+  return httpError(404, "NOT_FOUND", `Player ${playerId} not found`);
+}
+
+/** 400 UNKNOWN_SEASON: the season has no loaded games of any kind. */
+export function unknownSeasonError(season: number): HttpError {
+  return httpError(400, "UNKNOWN_SEASON", `Season ${season} has no loaded games`);
+}
+
 // Stable public codes for client errors Fastify raises itself, so its
 // internal FST_ERR_* codes never become part of the API contract.
 export function errorCodeForStatus(status: number): string {

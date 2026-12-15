@@ -1,6 +1,6 @@
 import type { FastifyPluginAsync } from "fastify";
 import { kindParam, seasonParam, type Kind } from "../params.js";
-import { envelope, errorResponses, httpError, ok } from "../responses.js";
+import { envelope, errorResponses, ok } from "../responses.js";
 import {
   BATTING_METRICS,
   PITCHING_METRICS,
@@ -61,17 +61,8 @@ export const percentilesRoutes: FastifyPluginAsync<{
       },
     },
     async (request) => {
-      const { playerId } = request.params;
       const { season, kind } = request.query;
-      const result = await service.playerPercentiles(playerId, season, kind);
-      switch (result.status) {
-        case "unknown_player":
-          throw httpError(404, "NOT_FOUND", `Player ${playerId} not found`);
-        case "unknown_season":
-          throw httpError(400, "UNKNOWN_SEASON", `Season ${season} has no loaded games`);
-        case "ok":
-          return ok(result.data);
-      }
+      return ok(await service.playerPercentiles(request.params.playerId, season, kind));
     },
   );
 };

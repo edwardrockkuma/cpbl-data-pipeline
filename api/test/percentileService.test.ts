@@ -87,24 +87,30 @@ function fakeRepo() {
 
 async function dataFor(id: string) {
   const { calls, service } = fakeRepo();
-  const result = await service.playerPercentiles(id, 2026, "regular");
-  if (result.status !== "ok")
-    throw new Error(`expected ok, got ${result.status}`);
-  return { calls, data: result.data };
+  const data = await service.playerPercentiles(id, 2026, "regular");
+  return { calls, data };
 }
 
 describe("percentileService.playerPercentiles", () => {
-  it("reports an unknown season", async () => {
+  it("rejects an unknown season with 400 UNKNOWN_SEASON", async () => {
     const { service } = fakeRepo();
-    expect(await service.playerPercentiles("B3", 1999, "regular")).toEqual({
-      status: "unknown_season",
+    await expect(
+      service.playerPercentiles("B3", 1999, "regular"),
+    ).rejects.toMatchObject({
+      statusCode: 400,
+      code: "UNKNOWN_SEASON",
+      message: "Season 1999 has no loaded games",
     });
   });
 
-  it("reports an unknown player in a known season", async () => {
+  it("rejects an unknown player in a known season with 404 NOT_FOUND", async () => {
     const { service } = fakeRepo();
-    expect(await service.playerPercentiles("nobody", 2026, "regular")).toEqual({
-      status: "unknown_player",
+    await expect(
+      service.playerPercentiles("nobody", 2026, "regular"),
+    ).rejects.toMatchObject({
+      statusCode: 404,
+      code: "NOT_FOUND",
+      message: "Player nobody not found",
     });
   });
 
