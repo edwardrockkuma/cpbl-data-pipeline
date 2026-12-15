@@ -7,8 +7,11 @@ import { errorBody, errorCodeForStatus, errorResponseSchema, HttpError, httpErro
 import { dataQualityRoutes } from "./routes/dataQuality.js";
 import { gamesRoutes } from "./routes/games.js";
 import { leaderboardsRoutes } from "./routes/leaderboards.js";
+import { percentilesRoutes } from "./routes/percentiles.js";
 import { playersRoutes } from "./routes/players.js";
 import { seasonsRoutes } from "./routes/seasons.js";
+import { statsRepository } from "./repositories/statsRepository.js";
+import { percentileService } from "./services/percentileService.js";
 import { ATTRIBUTION } from "./attribution.js";
 
 // PostgreSQL SQLSTATEs raised when the schema the API reads does not exist:
@@ -130,6 +133,7 @@ export function buildApp(deps: AppDeps, opts: AppOptions = {}): FastifyInstance 
   app.register(seasonsRoutes, { db: deps.db });
   app.register(leaderboardsRoutes, { db: deps.db });
   app.register(playersRoutes, { db: deps.db });
+  app.register(percentilesRoutes, { service: percentileService({ stats: statsRepository(deps.db) }) });
   app.register(gamesRoutes, { db: deps.db });
   app.register(dataQualityRoutes, { db: deps.db });
 

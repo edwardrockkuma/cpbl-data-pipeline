@@ -15,7 +15,7 @@ import {
 type Db = Kysely<Database>;
 type Params = { playerId: string };
 
-const paramsSchema = {
+export const playerParamsSchema = {
   type: "object",
   required: ["playerId"],
   additionalProperties: false,
@@ -125,7 +125,7 @@ export const playersRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db })
           "Current name, name history, and the batting and pitching lines of one season and kind. " +
           "Without season, the player's latest season with stats of that kind is used.",
         tags: ["players"],
-        params: paramsSchema,
+        params: playerParamsSchema,
         querystring: {
           type: "object",
           additionalProperties: false,
@@ -199,7 +199,7 @@ export const playersRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db })
           "The pitcher's pitch mix in one season and kind, most used first. " +
           "An existing player with no typed pitches gets an empty list.",
         tags: ["players"],
-        params: paramsSchema,
+        params: playerParamsSchema,
         querystring: {
           type: "object",
           additionalProperties: false,
@@ -245,7 +245,7 @@ export const playersRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db })
           "Pitches, swings and whiffs per zone for one season and kind, as a pitcher (pitches " +
           "thrown) or as a batter (pitches seen). At most 13 rows, zones without pitches omitted.",
         tags: ["players"],
-        params: paramsSchema,
+        params: playerParamsSchema,
         querystring: {
           type: "object",
           additionalProperties: false,
