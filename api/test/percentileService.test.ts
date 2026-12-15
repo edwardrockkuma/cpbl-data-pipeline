@@ -158,7 +158,7 @@ describe("percentileService.playerPercentiles", () => {
   it("describes the formula in method", async () => {
     const { data } = await dataFor("B3");
     expect(data.method).toContain(
-      "floor(100 x (players worse + 0.5 x ties) / qualified players)",
+      "floor(100 x (players worse + 0.5 x ties) / pool players with a value for that metric)",
     );
   });
 });

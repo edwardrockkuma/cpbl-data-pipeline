@@ -23,7 +23,14 @@ const sectionSchema = (metricNames: readonly string[]) =>
       type: "boolean",
       description: "Whether the player meets the season's qualification threshold",
     },
-    poolSize: { type: "integer", minimum: 0, description: "Qualified players ranked against" },
+    poolSize: {
+      type: "integer",
+      minimum: 0,
+      description:
+        "Qualified players in the comparison pool. A metric's percentile divides only by those " +
+        "with a value for that metric, so its denominator can be smaller (e.g. BABIP is null " +
+        "for a player with no balls in play)",
+    },
     metrics: objectSchema(Object.fromEntries(metricNames.map((m) => [m, metricRankSchema]))),
   });
 

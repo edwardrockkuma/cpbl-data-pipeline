@@ -100,7 +100,7 @@ export function percentileRank(
 }
 
 const METHOD =
-  "PR = floor(100 x (players worse + 0.5 x ties) / qualified players), capped at 99; pool = qualified players of the same season and kind; not the official CPBL formula";
+  "PR = floor(100 x (players worse + 0.5 x ties) / pool players with a value for that metric), capped at 99; pool = qualified players of the same season and kind; not the official CPBL formula";
 
 // A batter strikes out less when better; for a pitcher only K% is better high.
 const LOWER_IS_BETTER: ReadonlySet<string> = new Set([
