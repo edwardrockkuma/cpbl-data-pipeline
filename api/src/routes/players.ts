@@ -1,9 +1,9 @@
 import type { FastifyPluginAsync } from "fastify";
 import type { Kysely } from "kysely";
 import type { Database } from "../db.js";
-import { assertSeasonExists } from "../lookups.js";
+import { assertSeasonExists, playerName } from "../lookups.js";
 import { kindParam, kindSchema, seasonParam, type Kind } from "../params.js";
-import { envelope, errorResponses, httpError, ok } from "../responses.js";
+import { envelope, errorResponses, ok, playerNotFoundError } from "../responses.js";
 import {
   battingSelect,
   battingStatsProperties,
@@ -28,13 +28,9 @@ export const playerParamsSchema = {
 
 // Returns the player's current name, or throws 404 NOT_FOUND.
 async function requirePlayer(db: Db, playerId: string): Promise<string> {
-  const row = await db
-    .selectFrom("core.player")
-    .select("name")
-    .where("player_id", "=", playerId)
-    .executeTakeFirst();
-  if (!row) throw httpError(404, "NOT_FOUND", `Player ${playerId} not found`);
-  return row.name;
+  const name = await playerName(db, playerId);
+  if (name === null) throw playerNotFoundError(playerId);
+  return name;
 }
 
 // The newest season in which the player has a batting or pitching line of

@@ -3,21 +3,33 @@
 import type { Kysely } from "kysely";
 import type { Database } from "./db.js";
 import type { Kind } from "./params.js";
-import { httpError } from "./responses.js";
+import { unknownSeasonError } from "./responses.js";
 
-// Throws 400 UNKNOWN_SEASON unless core.game has at least one game of this
-// season (any kind). A season with games but no rows for the requested kind
-// is not an error: it answers with an empty list, like any empty filter.
-export async function assertSeasonExists(db: Kysely<Database>, season: number): Promise<void> {
+// Whether core.game has at least one game of this season (any kind). A season
+// with games but no rows for the requested kind still counts: it answers with
+// an empty list, like any empty filter.
+export async function seasonHasGames(db: Kysely<Database>, season: number): Promise<boolean> {
   const row = await db
     .selectFrom("core.game")
     .select("season")
     .where("season", "=", season)
     .limit(1)
     .executeTakeFirst();
-  if (!row) {
-    throw httpError(400, "UNKNOWN_SEASON", `Season ${season} has no loaded games`);
-  }
+  return row !== undefined;
+}
+
+export async function assertSeasonExists(db: Kysely<Database>, season: number): Promise<void> {
+  if (!(await seasonHasGames(db, season))) throw unknownSeasonError(season);
+}
+
+// The player's current name, or null when core.player does not have the id.
+export async function playerName(db: Kysely<Database>, playerId: string): Promise<string | null> {
+  const row = await db
+    .selectFrom("core.player")
+    .select("name")
+    .where("player_id", "=", playerId)
+    .executeTakeFirst();
+  return row?.name ?? null;
 }
 
 export type Thresholds = { minPA: number; minIP: number };
