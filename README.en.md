@@ -8,8 +8,8 @@ Airflow loads the public pitch-by-pitch data of the Chinese Professional Basebal
 
 - **Rerunnable and incremental**: each upstream asset is recorded with its SHA-256 and the time its load completed. The DAG runs daily and, when there is no new data, stops right after the comparison (about 2 seconds). Each game is one transaction, so a failed run leaves no half-written data behind
 - **Weights derived from the plate-appearance log**: a run expectancy matrix yields each season's wOBA weights and FIP constant. The 2026 FIP constant is 2.869, 0.2–0.3 below the MLB value (3.1–3.2) that is often reused as is; copying it would push every pitcher's FIP too high
-- **Validated against the official CPBL figures**: 23 qualified batters and 13 qualified pitchers compared metric by metric; every mismatch is recorded with its cause, never fitted away
-- **Dirty data is recorded, not fatal**: the upstream data is recorded by hand; disagreeing totals, undocumented codes and garbled velocities go to a data-quality table and the game is still loaded. Full load: 1,417 games, 0 rejected
+- **Validated against the official CPBL figures**: 23 qualified batters and 13 qualified pitchers compared metric by metric; every mismatch is traced to its cause and recorded, with its evidence, in the tests
+- **Data-quality issues are recorded, not fatal**: the upstream data is recorded by hand; totals that disagree, undocumented codes and unparseable velocities go to a data-quality table and the game is still loaded. Full load: 1,417 games, 0 rejected
 - **Read-only API with Swagger UI**: one JSON Schema drives request validation, response serialisation and the OpenAPI document; every table type is declared read-only, so write queries do not compile
 - **Tests and CI**: every formula has a unit test whose answer can be worked out by hand; pytest and vitest run on GitHub Actions, each with its own PostgreSQL service container
 
@@ -121,13 +121,13 @@ The reference for correctness is the 2026 regular season from the official CPBL 
 
 ## Problems found in the data
 
-- **Bases after a home run**: all 1,373 upstream home runs record "bases after the plate appearance" as a runner on first, yet the next plate appearance starts with the bases empty. Using the raw value inflates wHR by about 0.28. The fix lives only in the calculation; the database keeps the upstream value
+- **Bases after a home run**: all 1,373 upstream home runs record "bases after the plate appearance" (`endBases`) as a runner on first, which seems slightly at odds with the field definition (the base state once the plate appearance ends): the next plate appearance in the same half-inning always starts with the bases empty. Taken as is, it raises the 2026 wHR by about 0.28. The fix lives only in the calculation; the database keeps the upstream value
 - **Undocumented result codes**: `''` (a runner picked off or caught stealing ends the half-inning before the batter finishes) is not a plate appearance, and `SH_FC` (a sacrifice bunt where the defence goes for the lead runner) is not an at-bat. After the fix, batters whose plate-appearance totals disagree with the box score dropped from 1,005 to 21
-- **BB% definitions**: intentional walks are taken out for batters but not for pitchers, matching the official CPBL site (and unlike FanGraphs)
+- **BB% definitions**: intentional walks are taken out for batters but not for pitchers, matching the official CPBL site
 - **Writes never commit for the caller**: the write functions require a connection with no uncommitted work and fail otherwise. An earlier version committed silently; when a sync crashed halfway, the asset was taken as loaded and its remaining games were never retried
 - **The same game in several releases**: the one published later wins, regardless of processing order
 
-A full load records 1,923 data-quality issues (for example the pitch type `SW`, undocumented upstream, throughout 2026, and velocities that are garbled or outside 50–170 km/h), queryable through `GET /data-quality`.
+A full load records 1,923 data-quality issues (for example the pitch type `SW`, undocumented upstream, throughout 2026, and velocities that cannot be parsed or fall outside 50–170 km/h), queryable through `GET /data-quality`.
 
 ## Data source and licence
 
