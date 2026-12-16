@@ -10,7 +10,6 @@ Airflow loads the public pitch-by-pitch data of the Chinese Professional Basebal
 - **Weights derived from the plate-appearance log**: a run expectancy matrix yields each season's wOBA weights and FIP constant. The 2026 FIP constant is 2.869, 0.2–0.3 below the MLB value (3.1–3.2) that is often reused as is; copying it would push every pitcher's FIP too high
 - **Validated against the official CPBL figures**: 23 qualified batters and 13 qualified pitchers compared metric by metric; every mismatch is traced to its cause and recorded, with its evidence, in the tests
 - **Data-quality issues are recorded, not fatal**: the upstream data is recorded by hand; totals that disagree, undocumented codes and unparseable velocities go to a data-quality table and the game is still loaded. Full load: 1,417 games, 0 rejected
-- **Read-only API with Swagger UI**: one JSON Schema drives request validation, response serialisation and the OpenAPI document; every table type is declared read-only, so write queries do not compile
 - **Tests and CI**: every formula has a unit test whose answer can be worked out by hand; pytest and vitest run on GitHub Actions, each with its own PostgreSQL service container
 
 ```bash
