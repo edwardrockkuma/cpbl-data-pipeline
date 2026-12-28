@@ -102,7 +102,7 @@ They match MLB's order of magnitude (wBB about 0.7, wHR about 2.0, FIP constant 
 
 ## How they are validated
 
-The reference for correctness is the 2026 regular season from the official CPBL site's full stats search. A one-off script (`scripts/fetch_golden.py`, using Playwright) saved the qualified batters and pitchers to `pipeline/tests/golden/cpbl_2026_regular.json`, and tests compare them metric by metric: our values, rounded to the decimals the official table shows, must be equal; FIP is allowed ±0.010.
+The reference for correctness is the 2026 regular season from the official CPBL site's full stats search. A one-off script (`scripts/fetch_golden.py`, using Playwright) saved the qualified batters and pitchers to a local JSON file, and tests compare them metric by metric: our values, rounded to the decimals the official table shows, must be equal; FIP is allowed ±0.010. The official figures are not ours to redistribute, so that file is not in the repo; the table shows the result against the figures fetched on 2026-12-11.
 
 | Metric | Batters | Pitchers |
 |---|---|---|
@@ -136,7 +136,7 @@ The data comes from [Rebas Open Data](https://github.com/rebas-tw/rebas.tw-open-
 Data: Rebas Open Data (https://github.com/rebas-tw/rebas.tw-open-data), ODC-By 1.0
 ```
 
-- **The repo contains no raw data files.** The pipeline downloads them from GitHub Releases at run time; tests use small hand-written fixtures only
+- **The repo contains no raw data files.** The pipeline downloads them from GitHub Releases at run time; tests use small hand-written fixtures only. The official CPBL figures are not included either; only a few are quoted, in test comments and here, to explain differences
 - **Limits of the data**: the upstream data is recorded by hand, and pitch location relies on reading the broadcast feed, so a small number of discrepancies and typos is expected. Only structural errors, such as a missing primary key or a wrong type, reject a game; everything else is recorded and the game is loaded
 - This project has no affiliation with Rebas and does not represent it
 
@@ -171,9 +171,11 @@ make test-py    # pipeline: pytest, including the Airflow DagBag import test
 make test-api   # api: vitest
 ```
 
-The comparison with the official figures needs a fully loaded dev database; it is marked `slow` and skipped by default and in CI:
+The comparison with the official figures needs a fully loaded dev database and your own copy of the official figures (not included in the repo). It is marked `slow` and skipped by default and in CI, and it also skips itself when the file is missing:
 
 ```bash
+(cd pipeline && uv run --group golden playwright install chromium)  # first time only
+make golden   # fetches once from the CPBL site into pipeline/tests/golden/ (git-ignored)
 cd pipeline && uv run pytest -m slow tests/test_golden.py -v
 ```
 
@@ -216,7 +218,7 @@ Bad query parameters (an unknown season, a `sort` outside the whitelist, a negat
 │   │   ├── load.py             # replace-one-game writes (one transaction per game)
 │   │   ├── sync.py             # decide which assets to process and chain the steps above
 │   │   └── stats/              # RE, linear weights, FIP constant, season stats, zones
-│   └── tests/                  # pytest; golden/ holds the official figures
+│   └── tests/                  # pytest
 ├── api/
 │   ├── Dockerfile              # multi-stage build, non-root
 │   ├── src/routes/             # seasons, leaderboards, players, games, data-quality

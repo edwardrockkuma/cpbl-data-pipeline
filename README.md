@@ -102,7 +102,7 @@ FIP  = (13·HR + 3·(BB + HBP) − 2·K) / IP + FIP 常數
 
 ## 怎麼驗證
 
-正確性的基準是中職官網「全記錄查詢」的 2026 年例行賽數字。一次性腳本（`scripts/fetch_golden.py`，用 Playwright）把達規定打席／投球局數的球員存成 `pipeline/tests/golden/cpbl_2026_regular.json`，測試逐項比對：數值四捨五入到官方顯示的位數後要完全相等，FIP 容許 ±0.010。
+正確性的基準是中職官網「全記錄查詢」的 2026 年例行賽數字。一次性腳本（`scripts/fetch_golden.py`，用 Playwright）把達規定打席／投球局數的球員存成本機的 JSON，測試逐項比對：數值四捨五入到官方顯示的位數後要完全相等，FIP 容許 ±0.010。官方數字不是本專案的資料，不適合轉散布，所以那份 JSON 不收進 repo，下表是 2026-12-11 抓取的數字的比對結果。
 
 | 項目 | 打者 | 投手 |
 |---|---|---|
@@ -136,7 +136,7 @@ FIP  = (13·HR + 3·(BB + HBP) − 2·K) / IP + FIP 常數
 Data: Rebas Open Data (https://github.com/rebas-tw/rebas.tw-open-data), ODC-By 1.0
 ```
 
-- **repo 不收錄任何原始資料檔**。管線執行時才從 GitHub Releases 下載；測試只用手寫的小 fixture
+- **repo 不收錄任何原始資料檔**。管線執行時才從 GitHub Releases 下載；測試只用手寫的小 fixture。中職官網的成績也不收錄，只在測試註解與本文引用少數幾筆來說明差異
 - **資料的限制**：上游資料是人工記錄的，進壘位置靠判讀轉播畫面，難免有少量偏差或筆誤。只有缺主鍵、型別錯這類結構錯誤才拒收該場，其他問題記錄後照常載入
 - 本專案與野球革命沒有任何關係，也不代表其立場
 
@@ -171,9 +171,11 @@ make test-py    # pipeline：pytest，含 Airflow DagBag 匯入測試
 make test-api   # api：vitest
 ```
 
-和官方數字比對的測試需要載滿資料的開發資料庫，標成 `slow`，預設與 CI 都不跑：
+和官方數字比對的測試需要載滿資料的開發資料庫，以及自己抓的官方數字（repo 不附），標成 `slow`，預設與 CI 都不跑；沒有官方數字的檔案時會直接跳過：
 
 ```bash
+(cd pipeline && uv run --group golden playwright install chromium)  # 第一次才需要
+make golden   # 從中職官網抓一次，寫到 pipeline/tests/golden/（已 gitignore）
 cd pipeline && uv run pytest -m slow tests/test_golden.py -v
 ```
 
@@ -216,7 +218,7 @@ cd pipeline && uv run pytest -m slow tests/test_golden.py -v
 │   │   ├── load.py             # 單場取代式寫入（一場一個 transaction）
 │   │   ├── sync.py             # 決定哪些 asset 要處理，串起上面各步
 │   │   └── stats/              # RE、線性權重、FIP 常數、季統計、九宮格
-│   └── tests/                  # pytest；golden/ 是官方數字
+│   └── tests/                  # pytest
 ├── api/
 │   ├── Dockerfile              # 多階段 build、非 root
 │   ├── src/routes/             # seasons、leaderboards、players、games、data-quality

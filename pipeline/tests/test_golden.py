@@ -7,8 +7,10 @@ run (pyproject addopts `-m 'not slow'`). Run them with
 The module first rebuilds the 2026 stats.* rows with the current code
 (refresh_stats), so the comparison always reflects this checkout.
 
-The official numbers are in tests/golden/cpbl_2026_regular.json, written once
-by scripts/fetch_golden.py from https://www.cpbl.com.tw/stats/recordall: the
+The official numbers are not in the repo, because they belong to the CPBL
+site. `make golden` writes them to tests/golden/cpbl_2026_regular.json (git
+ignored); without that file this module is skipped. scripts/fetch_golden.py
+reads them from https://www.cpbl.com.tw/stats/recordall: the
 qualified batters and pitchers of the official default list. Players are
 matched by name + team (official ids differ from Rebas ids); unmatched
 players are listed and fail the test rather than being dropped.
@@ -43,9 +45,15 @@ from cpbl_pipeline.stats.refresh import refresh_stats
 pytestmark = pytest.mark.slow
 
 DEFAULT_DATABASE_URL = "postgresql://cpbl:cpbl@localhost:5434/cpbl"
-GOLDEN = json.loads(
-    (Path(__file__).parent / "golden" / "cpbl_2026_regular.json").read_text("utf-8")
-)
+GOLDEN_PATH = Path(__file__).parent / "golden" / "cpbl_2026_regular.json"
+# Read at import time, so a missing file has to skip the module here: the slow
+# marker only deselects tests after collection.
+if not GOLDEN_PATH.exists():
+    pytest.skip(
+        "official CPBL figures are not in the repo; run `make golden` first",
+        allow_module_level=True,
+    )
+GOLDEN = json.loads(GOLDEN_PATH.read_text("utf-8"))
 SEASON, KIND = GOLDEN["season"], GOLDEN["kind"]
 PERCENT_KEYS = {"k_pct", "bb_pct"}   # official shows these in percent
 FIP_TOLERANCE = 0.010
